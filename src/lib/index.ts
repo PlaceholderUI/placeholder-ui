@@ -38,6 +38,16 @@ export type { ContextMenuProps, ContextMenuItem } from './ui/ContextMenu.svelte'
 export { default as ProgressBar } from './ui/ProgressBar.svelte';
 export type { ProgressBarProps, ProgressBarSegment } from './ui/ProgressBar.svelte';
 export type { ProgressBarVariant } from './ui/ProgressBarVariant.js';
+export { default as Stepper } from './ui/Stepper.svelte';
+export type {
+	StepperProps,
+	StepperStep,
+	StepperStepStatus,
+	StepperPanelContext,
+	StepperOrientation,
+	StepperVariant,
+	StepperSize
+} from './ui/Stepper.svelte';
 export { default as Tabs } from './ui/Tabs.svelte';
 export type { TabsProps } from './ui/Tabs.svelte';
 export { default as Table } from './ui/Table.svelte';

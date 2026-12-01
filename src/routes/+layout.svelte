@@ -89,6 +89,7 @@
 				{ href: '/components/loader', label: 'Loader' },
 				{ href: '/components/pagination', label: 'Pagination' },
 				{ href: '/components/progress-bar', label: 'Progress Bar' },
+				{ href: '/components/stepper', label: 'Stepper' },
 				{ href: '/components/table', label: 'Table' },
 				{ href: '/components/tabs', label: 'Tabs' },
 				{ href: '/components/popover', label: 'Popover' },
