@@ -136,6 +136,7 @@
 
 	input {
 		position: relative !important;
+		flex-shrink: 0;
 		-webkit-appearance: none;
 		-moz-appearance: none;
 		appearance: none;
