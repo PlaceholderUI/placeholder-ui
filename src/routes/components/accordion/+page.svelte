@@ -16,6 +16,7 @@
 		'danger',
 		'secondary-selected',
 		'primary-outline',
+		'danger-outline',
 		'danger-subtle'
 	];
 </script>

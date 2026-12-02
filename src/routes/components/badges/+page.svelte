@@ -57,6 +57,7 @@
 					<Badge variant="secondary">Secondary</Badge>
 					<Badge variant="shaded">Shaded</Badge>
 					<Badge variant="danger">Danger</Badge>
+					<Badge variant="danger-outline">Danger outline</Badge>
 				</div>
 			</div>
 		</div>

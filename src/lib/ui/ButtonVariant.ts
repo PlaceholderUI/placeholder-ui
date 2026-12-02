@@ -12,6 +12,7 @@ export type ButtonVariant =
 	| 'secondary-subtle'
 	| 'secondary-selected'
 	| 'danger'
+	| 'danger-outline'
 	| 'danger-subtle'
 	| 'auto-subtle'
 	| 'auto-outline'

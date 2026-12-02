@@ -42,6 +42,8 @@
 			<div class="flex gap-2">
 				<Button variant="danger" svg={iconTrash}>Danger</Button>
 				<Button variant="danger" svg={iconTrash} loading={true}>Danger (Loading)</Button>
+				<Button variant="danger-outline" svg={iconTrash}>Danger (outline)</Button>
+				<Button variant="danger-subtle" svg={iconTrash}>Danger (subtle)</Button>
 			</div>
 		</div>
 	</Paper>

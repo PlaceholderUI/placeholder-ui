@@ -192,6 +192,17 @@
 		color: white;
 	}
 
+	.danger-outline {
+		--badge-text-color: var(--danger-bg);
+		--badge-bg-color: initial;
+		--badge-border: 1px solid var(--danger-bg);
+		--badge-border-color: var(--danger-bg);
+		--badge-hover-bg-color: var(--danger-bg);
+		--badge-hover-text-color: white;
+		--badge-hover-border: 1px solid var(--danger-bg);
+		--badge-outline-color: var(--ui-focus-color);
+	}
+
 	.auto-outline {
 		--badge-text-color: var(--ui-primary-text-color);
 		--badge-bg-color: initial;
@@ -341,6 +352,12 @@
 			--badge-text-color: var(--ui-tertiary);
 			--badge-border: 1px solid var(--ui-tertiary);
 			--badge-border-color: var(--ui-tertiary);
+		}
+
+		.danger-outline {
+			--badge-text-color: var(--danger-text);
+			--badge-border: 1px solid var(--danger-text);
+			--badge-border-color: var(--danger-text);
 		}
 	}
 

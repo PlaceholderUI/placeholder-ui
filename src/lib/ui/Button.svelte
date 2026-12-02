@@ -214,6 +214,19 @@
 		}
 	}
 
+	.danger-outline {
+		--button-text-color: var(--danger-bg);
+		--button-bg-color: initial;
+		--button-border: 1px solid var(--danger-bg);
+		--button-hover-text-color: white;
+		--button-hover-bg-color: var(--danger-bg);
+		--button-hover-border: 1px solid var(--danger-bg);
+		--button-active-text-color: white;
+		--button-active-bg-color: var(--danger-bg-hover);
+		--button-active-border: 1px solid var(--danger-bg-hover);
+		--button-outline-color: var(--ui-focus-color);
+	}
+
 	.danger-subtle {
 		--button-text-color: var(--danger-bg);
 		--button-bg-color: initial;
@@ -364,6 +377,12 @@
 
 		.secondary-selected {
 			--button-text-color: black;
+		}
+
+		/* --danger-bg is too dark to read on the dark page; the fill on hover keeps it */
+		.danger-outline {
+			--button-text-color: var(--danger-text);
+			--button-border: 1px solid var(--danger-text);
 		}
 
 		.auto-subtle {

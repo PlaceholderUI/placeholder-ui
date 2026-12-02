@@ -277,6 +277,12 @@
 		--accordion-open-color: white;
 	}
 
+	.variant-danger-outline {
+		--accordion-open-bg: transparent;
+		--accordion-open-color: var(--danger-bg);
+		--accordion-open-border-color: var(--danger-bg);
+	}
+
 	.variant-danger-subtle {
 		--accordion-open-bg: var(--danger-bg-subtle);
 		--accordion-open-color: var(--danger-text);
@@ -338,6 +344,11 @@
 
 	:global(.dark) .variant-secondary-selected {
 		--accordion-open-color: var(--ui-primary);
+	}
+
+	:global(.dark) .variant-danger-outline {
+		--accordion-open-color: var(--danger-text);
+		--accordion-open-border-color: var(--danger-text);
 	}
 
 	:global(.dark) .variant-auto-outline {
