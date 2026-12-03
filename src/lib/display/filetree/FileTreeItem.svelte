@@ -1,8 +1,14 @@
 <script lang="ts">
 	import Icon from '#lib/icon/Icon.svelte';
+	import Checkbox from '#lib/form/Checkbox.svelte';
 	import { iconChevronRight, iconFolder, iconFile } from '#lib/icon/index.js';
 	import { draggable, droppable, type DragContext } from '#lib/util/DragDrop.js';
-	import type { FileTreeIcons, FileTreeNode, FileTreeNodeIcon } from './FileTreeNode.js';
+	import type {
+		FileTreeCheckState,
+		FileTreeIcons,
+		FileTreeNode,
+		FileTreeNodeIcon
+	} from './FileTreeNode.js';
 	import type { Snippet } from 'svelte';
 	import { fly } from 'svelte/transition';
 	import Self from './FileTreeItem.svelte';
@@ -14,6 +20,12 @@
 		depth: number;
 		dragType: string;
 		selectedId?: string;
+		/** When true, the row shows a checkbox */
+		selectable?: boolean;
+		/** Checkbox state of every node in the tree, by id */
+		checkStates?: Map<string, FileTreeCheckState>;
+		/** Called when this row's checkbox is clicked */
+		onCheck?: (node: FileTreeNode) => void;
 		/** When false, the row cannot be dragged and won't accept drops */
 		isDraggable?: boolean;
 		/** Called when this row is clicked (selection) */
@@ -38,6 +50,8 @@
 		collapsible?: boolean;
 		/** When true, the label gets a title attribute (native tooltip) with the node name */
 		showTitles?: boolean;
+		/** When false, the row shows no file/folder icon */
+		showIcons?: boolean;
 		/** Tree-wide icon overrides */
 		icons?: FileTreeIcons;
 		/** Per-node icon resolver; falls back to `icons` when it returns undefined */
@@ -53,6 +67,9 @@
 		depth,
 		dragType,
 		selectedId,
+		selectable = false,
+		checkStates,
+		onCheck,
 		isDraggable = true,
 		onSelect,
 		onDoubleClick,
@@ -65,6 +82,7 @@
 		nodeActionsPlacement = 'end',
 		collapsible = true,
 		showTitles = false,
+		showIcons = true,
 		icons,
 		nodeIcon,
 		dragging = false,
@@ -82,6 +100,8 @@
 				(nodeActionsTrigger === 'selected' && selectedId === node.id) ||
 				(nodeActionsTrigger === 'hover' && hovered))
 	);
+
+	const checkState = $derived(checkStates?.get(node.id) ?? 'unchecked');
 
 	const isFolder = $derived(node.type === 'folder');
 	const hasChildren = $derived(isFolder && (node.children?.length ?? 0) > 0);
@@ -212,15 +232,34 @@
 			>
 				<Icon svg={icons?.chevron ?? iconChevronRight} size="0.875rem" />
 			</span>
-			<span class="ft-icon">
-				<Icon svg={rowIcon} size="1rem" />
-			</span>
+			{#if selectable}
+				<!-- Reserves room for the checkbox, which sits over it outside the button -->
+				<span class="ft-check-slot"></span>
+			{/if}
+			{#if showIcons}
+				<span class="ft-icon">
+					<Icon svg={rowIcon} size="1rem" />
+				</span>
+			{/if}
 			{#if nodeContent}
 				{@render nodeContent(node)}
 			{:else}
 				<span class="ft-label" title={showTitles ? node.name : undefined}>{node.name}</span>
 			{/if}
 		</button>
+
+		{#if selectable}
+			<!-- A sibling of the row button, since a checkbox can't be nested inside one -->
+			<span class="ft-check" class:dragging>
+				<Checkbox
+					controlled
+					checked={checkState === 'checked'}
+					indeterminate={checkState === 'indeterminate'}
+					onchange={() => onCheck?.(node)}
+					ariaLabel="Select {node.name}"
+				/>
+			</span>
+		{/if}
 
 		{#if showActions}
 			<div class="ft-actions" transition:fly={{ x: 6, duration: 180 }}>
@@ -237,6 +276,9 @@
 					depth={depth + 1}
 					{dragType}
 					{selectedId}
+					{selectable}
+					{checkStates}
+					{onCheck}
 					{isDraggable}
 					{onSelect}
 					{onDoubleClick}
@@ -249,6 +291,7 @@
 					{nodeActionsPlacement}
 					{collapsible}
 					{showTitles}
+					{showIcons}
 					{icons}
 					{nodeIcon}
 					{dragging}
@@ -265,6 +308,13 @@
 	}
 
 	.ft-row-wrap {
+		/* Row geometry, shared by the row button and the checkbox overlay that lines up with it */
+		--ft-indent-step: var(--filetree-indent, 1.25rem);
+		--ft-row-pad-x: 0.5rem;
+		--ft-row-gap: 0.25rem;
+		--ft-chevron-size: 1rem;
+		/* The Checkbox's box: 1rem plus its 2px border on each side */
+		--ft-check-size: calc(1rem + 4px);
 		position: relative;
 		display: flex;
 		align-items: center;
@@ -295,10 +345,10 @@
 		position: relative;
 		display: flex;
 		align-items: center;
-		gap: 0.25rem;
+		gap: var(--ft-row-gap);
 		flex: 1 1 auto;
 		min-width: 0;
-		padding: 0.375rem 0.5rem;
+		padding: 0.375rem var(--ft-row-pad-x);
 		background: none;
 		border: 0;
 		color: var(--text-color);
@@ -331,7 +381,6 @@
 	/* One indent step per level. The default (chevron width + row gap) puts each
 	   guide line directly under the parent folder's chevron. */
 	.ft-indent {
-		--ft-indent-step: var(--filetree-indent, 1.25rem);
 		display: flex;
 		flex-shrink: 0;
 		align-self: stretch;
@@ -349,7 +398,7 @@
 		position: absolute;
 		inset-block: 0;
 		/* Centre of the ancestor's chevron: row gap + half the chevron width */
-		left: 0.75rem;
+		left: calc(var(--ft-row-gap) + var(--ft-chevron-size) / 2);
 		border-left: 1px solid var(--border-color);
 	}
 
@@ -357,7 +406,7 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 1rem;
+		width: var(--ft-chevron-size);
 		flex-shrink: 0;
 		cursor: pointer;
 		border-radius: 0.1875rem;
@@ -374,6 +423,37 @@
 
 	.ft-chevron.invisible {
 		visibility: hidden;
+	}
+
+	.ft-check-slot {
+		width: var(--ft-check-size);
+		flex-shrink: 0;
+	}
+
+	/* Sits over .ft-check-slot: past the row padding, the indent and the chevron, each
+	   followed by the row gap (the empty indent span at depth 0 still takes a gap). */
+	.ft-check {
+		position: absolute;
+		inset-block: 0;
+		left: calc(
+			var(--ft-row-pad-x) + var(--depth) * var(--ft-indent-step) + var(--ft-chevron-size) + 2 *
+				var(--ft-row-gap)
+		);
+		display: flex;
+		align-items: center;
+	}
+
+	/* Let drags pass through to the row button underneath, which handles the drop. */
+	.ft-check.dragging {
+		pointer-events: none;
+	}
+
+	.ft-check :global(.checkbox-container) {
+		display: flex;
+	}
+
+	.ft-check :global(input) {
+		margin: 0;
 	}
 
 	.ft-icon {

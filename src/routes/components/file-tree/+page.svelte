@@ -3,6 +3,7 @@
 	import FileTree from '#lib/display/filetree/FileTree.svelte';
 	import {
 		findNode,
+		normalizeChecked,
 		type FileTreeIcons,
 		type FileTreeNode,
 		type FileTreeNodeIcon
@@ -93,7 +94,20 @@
 	let actionsPlacement = $state<'end' | 'beside'>('end');
 	let collapsible = $state(true);
 	let customIcons = $state(false);
+	let showIcons = $state(true);
+	let selectable = $state(false);
+	let checkedIds = $state<string[]>([]);
 	let idCounter = 0;
+
+	/** Files only — checkedIds also lists folders whose whole subtree is checked. */
+	const checkedFiles = $derived(
+		checkedIds.filter((id) => findNode(nodes, id)?.node.type === 'file')
+	);
+
+	/** Our own tree edits can change what's checked (e.g. adding to a checked folder). */
+	function refreshChecked() {
+		checkedIds = normalizeChecked(nodes, checkedIds);
+	}
 
 	// --- Custom icons -------------------------------------------------------
 
@@ -121,6 +135,7 @@
 	function reset() {
 		nodes = makeInitial();
 		selectedId = undefined;
+		checkedIds = [];
 		log = [];
 	}
 
@@ -170,6 +185,7 @@
 		if (!found) return;
 		found.parent.splice(found.index + 1, 0, cloneWithNewIds(found.node));
 		nodes = nodes;
+		refreshChecked();
 		pushLog(`Duplicated ${node.id}`);
 	}
 
@@ -189,6 +205,7 @@
 		found.node.children.push({ id, name: type === 'folder' ? 'new-folder' : 'new-file', type });
 		found.node.expanded = true;
 		nodes = nodes;
+		refreshChecked();
 		pushLog(`Added ${type} to ${parent.id}`);
 	}
 
@@ -197,6 +214,7 @@
 		if (!found) return;
 		found.parent.splice(found.index, 1);
 		nodes = nodes;
+		refreshChecked();
 		if (selectedId === node.id) selectedId = undefined;
 		pushLog(`Deleted ${node.id}`);
 	}
@@ -249,16 +267,20 @@
 					<FileTree
 						bind:nodes
 						bind:selectedId
+						{selectable}
+						bind:checkedIds
 						{isDraggable}
 						menuItems={menuEnabled ? buildMenu : undefined}
 						nodeActions={actionsEnabled ? rowActions : undefined}
 						nodeActionsTrigger={actionsTrigger}
 						nodeActionsPlacement={actionsPlacement}
 						{collapsible}
+						{showIcons}
 						icons={customIcons ? demoIcons : undefined}
 						nodeIcon={customIcons ? demoNodeIcon : undefined}
 						onSelect={(n) => pushLog(`Selected: ${n.name} (${n.id})`)}
 						onDoubleClick={(n) => pushLog(`Double-clicked: ${n.name} (${n.id})`)}
+						onCheck={(ids) => pushLog(`Checked: ${ids.length} node(s)`)}
 						onDrop={(e) =>
 							pushLog(
 								`Dropped ${e.sourceId} into ${e.targetContainerId ?? '(root)'} at index ${e.index}`
@@ -299,8 +321,16 @@
 						<span>Folders collapsible</span>
 					</label>
 					<label class="toggle">
+						<input type="checkbox" bind:checked={showIcons} />
+						<span>Show icons</span>
+					</label>
+					<label class="toggle">
 						<input type="checkbox" bind:checked={customIcons} />
 						<span>Custom icons</span>
+					</label>
+					<label class="toggle">
+						<input type="checkbox" bind:checked={selectable} />
+						<span>Checkboxes (selectable)</span>
 					</label>
 					<Button
 						variant="secondary-subtle"
@@ -318,6 +348,11 @@
 			<div class="info">
 				<h4>Selected</h4>
 				<p class="muted">{selectedId ?? '(none)'}</p>
+
+				{#if selectable}
+					<h4>Checked files ({checkedFiles.length})</h4>
+					<p class="muted">{checkedFiles.length ? checkedFiles.join(', ') : '(none)'}</p>
+				{/if}
 
 				<h4>Activity</h4>
 				<div class="log">
@@ -343,6 +378,27 @@
 				<code>selectedId</code> — bindable string of the highlighted row. Setting it
 				programmatically expands every ancestor folder so the selection is visible (try the "Select
 				nested file" button above with the <code>util</code> folder collapsed).
+			</li>
+			<li>
+				<code>selectable</code> — boolean (default <code>false</code>). Shows a checkbox on every
+				row so several nodes can be checked at once, separately from the highlighted
+				<code>selectedId</code>. Checking a folder checks everything inside it; a partly checked
+				folder shows as indeterminate. Clicking a checkbox doesn't select the row.
+			</li>
+			<li>
+				<code>checkedIds</code> — bindable <code>string[]</code> of checked node ids. After a
+				checkbox click it lists every checked node in tree order, including folders whose whole
+				subtree is checked (filter by <code>type</code> for files only). Setting a folder's id checks
+				its whole subtree.
+			</li>
+			<li>
+				<code>onCheck(checkedIds)</code> — fires when the user changes what's checked: a checkbox click,
+				or a drop that moves a node into or out of a checked folder.
+			</li>
+			<li>
+				<code>normalizeChecked(nodes, checkedIds)</code> — call after editing the tree yourself
+				(adding, duplicating or deleting nodes) to bring <code>checkedIds</code> back in line.
+				<code>getCheckStates</code> and <code>toggleChecked</code> are exported too.
 			</li>
 			<li>
 				<code>isDraggable</code> — boolean (default <code>true</code>). When false, rows can't be
@@ -400,6 +456,11 @@
 				Precedence: <code>node.icon</code> → <code>nodeIcon</code> → <code>icons</code> → built-in.
 			</li>
 			<li>
+				<code>showIcons</code> — boolean (default <code>true</code>). When <code>false</code>, rows
+				show no file or folder icon (including <code>node.icon</code> and <code>nodeIcon</code>),
+				and the name follows the chevron directly. The chevron still shows.
+			</li>
+			<li>
 				<code>group</code> — distinct group names prevent cross-tree drops.
 			</li>
 			<li>
@@ -427,6 +488,10 @@
 			<li>Dropping in the empty space below the last node moves the item to the root.</li>
 			<li>Folders auto-expand after ~600 ms of hover during a drag.</li>
 			<li>The drag indicator shows a horizontal bar for before/after, dashed outline for INTO.</li>
+			<li>
+				With <code>selectable</code>, dropping a node into a fully checked folder checks it, since
+				everything in a checked folder is checked.
+			</li>
 		</ul>
 	</Paper>
 </div>

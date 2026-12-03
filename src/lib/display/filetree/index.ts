@@ -6,6 +6,17 @@ export type {
 	FileTreeNodeType,
 	FileTreeDropTarget,
 	FileTreeIcons,
-	FileTreeNodeIcon
+	FileTreeNodeIcon,
+	FileTreeCheckState
 } from './FileTreeNode.js';
-export { findNode, findParent, findPath, expandTo, isAncestor, moveNode } from './FileTreeNode.js';
+export {
+	findNode,
+	findParent,
+	findPath,
+	expandTo,
+	isAncestor,
+	moveNode,
+	getCheckStates,
+	normalizeChecked,
+	toggleChecked
+} from './FileTreeNode.js';

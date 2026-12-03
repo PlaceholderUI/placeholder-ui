@@ -20,6 +20,18 @@
 		 * every ancestor folder so the selected row is visible.
 		 */
 		selectedId?: string;
+		/**
+		 * Shows a checkbox on every row so several nodes can be checked at once, separately from
+		 * the single highlighted `selectedId`. Checking a folder checks everything inside it; a
+		 * folder whose contents are only partly checked shows as indeterminate. Default `false`.
+		 */
+		selectable?: boolean;
+		/**
+		 * Ids of the checked nodes when `selectable` (bindable). After a checkbox click it lists
+		 * every checked node in tree order, including folders whose whole subtree is checked.
+		 * Setting a folder's id checks its whole subtree.
+		 */
+		checkedIds?: string[];
 		/** Custom drag group — distinct trees with different groups won't move items between each other */
 		group?: string;
 		/** Enable drag-and-drop reordering. Default true. */
@@ -56,6 +68,11 @@
 		 */
 		showTitles?: boolean;
 		/**
+		 * When `false`, rows show no file or folder icon (including `node.icon`, `nodeIcon` and
+		 * `icons`) and the name follows the chevron directly. The chevron still shows. Default `true`.
+		 */
+		showIcons?: boolean;
+		/**
 		 * Tree-wide icon overrides (raw SVG strings) for files, folders, open folders and the
 		 * chevron. Omitted entries keep the built-in icons.
 		 */
@@ -78,6 +95,11 @@
 		onDoubleClick?: (node: FileTreeNode) => void;
 		/** Fires when a node is right-clicked, before the menu opens. Call `preventDefault()` yourself only if you also omit `menuItems`. */
 		onContextMenu?: (node: FileTreeNode, event: MouseEvent) => void;
+		/**
+		 * Fires when the user changes which nodes are checked: a checkbox click, or a drop that
+		 * moves a node into or out of a checked folder. Receives the new `checkedIds`.
+		 */
+		onCheck?: (checkedIds: string[]) => void;
 		/** Fires after a successful drag/drop. Receives the moved id and the destination container id. */
 		onDrop?: (event: FileTreeDropEvent) => void;
 		/** Fires after any change to the tree (currently only drag/drop). Receives the new tree. */
@@ -89,13 +111,23 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import FileTreeItem from './FileTreeItem.svelte';
-	import { expandTo, findNode, isAncestor, moveNode } from './FileTreeNode.js';
+	import {
+		expandTo,
+		findNode,
+		getCheckStates,
+		isAncestor,
+		moveNode,
+		normalizeChecked,
+		toggleChecked
+	} from './FileTreeNode.js';
 	import { droppable, type DragContext } from '#lib/util/DragDrop.js';
 	import ContextMenu from '#lib/ui/ContextMenu.svelte';
 
 	let {
 		nodes = $bindable(),
 		selectedId = $bindable(undefined),
+		selectable = false,
+		checkedIds = $bindable([]),
 		group = 'default',
 		isDraggable = true,
 		nodeContent,
@@ -104,6 +136,7 @@
 		nodeActionsPlacement = 'end',
 		collapsible = true,
 		showTitles = false,
+		showIcons = true,
 		icons,
 		nodeIcon,
 		menuItems,
@@ -111,10 +144,28 @@
 		onSelect,
 		onDoubleClick,
 		onContextMenu,
+		onCheck,
 		onDrop,
 		onChange,
 		class: classes = ''
 	}: FileTreeProps = $props();
+
+	const checkStates = $derived(selectable ? getCheckStates(nodes, checkedIds) : undefined);
+
+	function handleCheck(node: FileTreeNode) {
+		checkedIds = toggleChecked(nodes, checkedIds, node.id);
+		onCheck?.(checkedIds);
+	}
+
+	/** After a move, a node may have entered or left a checked folder: re-resolve the checked ids. */
+	function syncChecked() {
+		if (!selectable) return;
+		const next = normalizeChecked(nodes, checkedIds);
+		const current = new Set(checkedIds);
+		if (next.length === current.size && next.every((id) => current.has(id))) return;
+		checkedIds = next;
+		onCheck?.(next);
+	}
 
 	let menuOpen = $state(false);
 	/** True while any row is being dragged — used to hide inline node actions. */
@@ -192,6 +243,7 @@
 			nodes = next;
 			onDrop?.({ sourceId, targetContainerId: parentId, index });
 			onChange?.(next);
+			syncChecked();
 		}
 	}
 
@@ -214,6 +266,7 @@
 			nodes = next;
 			onDrop?.({ sourceId, targetContainerId: null, index: next.length - 1 });
 			onChange?.(next);
+			syncChecked();
 		}
 	}
 </script>
@@ -231,6 +284,9 @@
 			depth={0}
 			{dragType}
 			{selectedId}
+			{selectable}
+			{checkStates}
+			onCheck={handleCheck}
 			{isDraggable}
 			onSelect={handleSelect}
 			{onDoubleClick}
@@ -243,6 +299,7 @@
 			{nodeActionsPlacement}
 			{collapsible}
 			{showTitles}
+			{showIcons}
 			{icons}
 			{nodeIcon}
 			{dragging}
