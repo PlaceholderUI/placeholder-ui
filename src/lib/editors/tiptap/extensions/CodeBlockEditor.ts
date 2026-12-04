@@ -1,32 +1,10 @@
 import { CodeBlock, type CodeBlockOptions } from '@tiptap/extension-code-block';
 import type { Editor, KeyboardShortcutCommand } from '@tiptap/core';
-import { Selection, TextSelection } from '@tiptap/pm/state';
-import { exitCode } from '@tiptap/pm/commands';
+import { Selection } from '@tiptap/pm/state';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import type { EditorView as ProseMirrorView, NodeView } from '@tiptap/pm/view';
-import {
-	EditorView as CodeMirrorView,
-	drawSelection,
-	keymap,
-	type KeyBinding,
-	type ViewUpdate
-} from '@codemirror/view';
-import { Compartment, EditorState as CodeMirrorState } from '@codemirror/state';
-import { defaultKeymap, indentWithTab } from '@codemirror/commands';
-import {
-	autocompletion,
-	closeBrackets,
-	closeBracketsKeymap,
-	completionKeymap
-} from '@codemirror/autocomplete';
-import { bracketMatching, indentOnInput, syntaxHighlighting } from '@codemirror/language';
-import { classHighlighter } from '@lezer/highlight';
-import {
-	codeBlockLanguages,
-	resolveCodeBlockLanguage,
-	type CodeBlockLanguageDef,
-	type CodeBlockLanguageId
-} from './codeBlockLanguages.js';
+import type { NodeView } from '@tiptap/pm/view';
+import type { CodeBlockLanguageId } from './codeBlockLanguages.js';
+import type { CodeBlockView } from './codeBlockView.js';
 import './codeBlockEditor.css';
 
 /** Configuration accepted by the `codeBlocks` prop on TipTap / TipTapBubble */
@@ -42,290 +20,104 @@ export interface CodeBlockEditorOptions extends CodeBlockOptions {
 	languages: CodeBlockLanguageId[] | null;
 }
 
+let viewModule: Promise<typeof import('./codeBlockView.js')> | undefined;
+
+// CodeMirror and its language packages are a large download, so they load with import() the
+// first time any editor renders a code block, then stay cached for every later block.
+function loadCodeBlockView() {
+	viewModule ??= import('./codeBlockView.js').catch((error) => {
+		viewModule = undefined; // let the next block retry
+		throw error;
+	});
+	return viewModule;
+}
+
 /**
- * Renders each code block as an embedded CodeMirror editor, following the
- * ProseMirror codemirror node view pattern: CodeMirror owns the block's text and
- * selection while focused, and every change is forwarded to ProseMirror so the
- * document (and collaboration/undo) stay authoritative.
+ * Stands in for a code block until CodeMirror has loaded: shows the block's text as a plain
+ * `<pre>`, keeps it in sync with the document, then hands everything over to the real
+ * CodeMirror view, rendered into the same element ProseMirror already holds.
  */
-class CodeBlockView implements NodeView {
+class LazyCodeBlockView implements NodeView {
 	dom: HTMLElement;
 
 	private node: ProseMirrorNode;
 	private editor: Editor;
 	private getPos: () => number | undefined;
-	private cm: CodeMirrorView;
-	private select: HTMLSelectElement;
-	private languageCompartment = new Compartment();
-	private updating = false;
+	private code: HTMLElement;
+	private inner: CodeBlockView | undefined;
+	private destroyed = false;
+	// Focus requests that arrive before CodeMirror exists, replayed once it does
+	private wantsSelection = false;
+	private wantsFocus = false;
 
 	constructor(
 		node: ProseMirrorNode,
 		editor: Editor,
 		getPos: () => number | undefined,
-		languages: CodeBlockLanguageDef[]
+		languageIds: CodeBlockLanguageId[] | null
 	) {
 		this.node = node;
 		this.editor = editor;
 		this.getPos = getPos;
 
-		const editable = editor.isEditable;
-
-		this.cm = new CodeMirrorView({
-			doc: node.textContent,
-			extensions: [
-				keymap.of([
-					...closeBracketsKeymap,
-					...completionKeymap,
-					...this.codeMirrorKeymap(),
-					...defaultKeymap,
-					indentWithTab
-				]),
-				drawSelection(),
-				syntaxHighlighting(classHighlighter),
-				bracketMatching(),
-				closeBrackets(),
-				autocompletion(),
-				indentOnInput(),
-				CodeMirrorView.lineWrapping,
-				this.languageCompartment.of(this.languageExtension()),
-				CodeMirrorView.editable.of(editable),
-				CodeMirrorState.readOnly.of(!editable),
-				CodeMirrorView.updateListener.of((update) => this.forwardUpdate(update))
-			]
-		});
-
-		this.select = this.buildLanguageSelect(languages, editable);
-
 		this.dom = document.createElement('div');
-		this.dom.className = 'code-block-editor';
-		this.dom.appendChild(this.select);
-		this.dom.appendChild(this.cm.dom);
-	}
-
-	// The ProseMirror view is looked up lazily because node views are constructed
-	// while the outer view itself is still being created.
-	private get view(): ProseMirrorView {
-		return this.editor.view;
-	}
-
-	private languageExtension() {
-		return resolveCodeBlockLanguage(this.node.attrs.language)?.load() ?? [];
-	}
-
-	private buildLanguageSelect(languages: CodeBlockLanguageDef[], editable: boolean) {
-		const select = document.createElement('select');
-		select.className = 'code-block-language';
-		select.setAttribute('aria-label', 'Code language');
-		select.contentEditable = 'false';
-
-		for (const def of languages) {
-			const option = document.createElement('option');
-			option.value = def.id;
-			option.textContent = def.label;
-			select.appendChild(option);
-		}
-
-		select.disabled = !editable;
-		this.syncSelect(select);
-
-		select.addEventListener('change', () => {
-			const pos = this.getPos();
-			if (pos === undefined) return;
-			this.view.dispatch(
-				this.view.state.tr.setNodeMarkup(pos, undefined, {
-					...this.node.attrs,
-					language: select.value
-				})
-			);
-			this.cm.focus();
+		this.dom.className = 'code-block-editor code-block-loading';
+		const pre = document.createElement('pre');
+		this.code = document.createElement('code');
+		this.code.textContent = node.textContent;
+		pre.appendChild(this.code);
+		this.dom.appendChild(pre);
+		this.dom.addEventListener('mousedown', () => {
+			if (!this.inner) this.wantsFocus = true;
 		});
 
-		return select;
-	}
-
-	// Reflect the node's language in the picker, adding a fallback option for
-	// languages present in parsed content but missing from the configured list.
-	private syncSelect(select: HTMLSelectElement = this.select) {
-		const raw = this.node.attrs.language as string | null;
-		const current = resolveCodeBlockLanguage(raw)?.id ?? raw ?? 'plaintext';
-		if (![...select.options].some((option) => option.value === current)) {
-			const option = document.createElement('option');
-			option.value = current;
-			option.textContent = current;
-			select.appendChild(option);
-		}
-		select.value = current;
-	}
-
-	// Map CodeMirror document/selection changes onto the ProseMirror document.
-	private forwardUpdate(update: ViewUpdate) {
-		if (this.updating || !this.cm.hasFocus) return;
-		const pos = this.getPos();
-		if (pos === undefined) return;
-
-		let offset = pos + 1;
-		const { main } = update.state.selection;
-		const selFrom = offset + main.from;
-		const selTo = offset + main.to;
-		const pmSelection = this.view.state.selection;
-
-		if (update.docChanged || pmSelection.from !== selFrom || pmSelection.to !== selTo) {
-			const tr = this.view.state.tr;
-			update.changes.iterChanges((fromA, toA, fromB, toB, text) => {
-				if (text.length) {
-					tr.replaceWith(
-						offset + fromA,
-						offset + toA,
-						this.view.state.schema.text(text.toString())
-					);
-				} else {
-					tr.delete(offset + fromA, offset + toA);
-				}
-				offset += toB - fromB - (toA - fromA);
-			});
-			tr.setSelection(TextSelection.create(tr.doc, selFrom, selTo));
-			this.view.dispatch(tr);
-		}
-	}
-
-	private codeMirrorKeymap(): KeyBinding[] {
-		return [
-			{ key: 'ArrowUp', run: () => this.maybeEscape('line', -1) },
-			{ key: 'ArrowLeft', run: () => this.maybeEscape('char', -1) },
-			{ key: 'ArrowDown', run: () => this.maybeEscape('line', 1) },
-			{ key: 'ArrowRight', run: () => this.maybeEscape('char', 1) },
-			{ key: 'Escape', run: () => this.escape() },
-			{
-				key: 'Mod-Enter',
-				run: () => {
-					if (!exitCode(this.view.state, this.view.dispatch)) return false;
-					this.view.focus();
-					return true;
-				}
+		loadCodeBlockView().then(
+			({ CodeBlockView }) => {
+				if (this.destroyed) return;
+				this.inner = new CodeBlockView(this.dom, this.node, editor, getPos, languageIds);
+				this.dom.classList.remove('code-block-loading');
+				this.restoreFocus();
 			},
-			{ key: 'Backspace', run: () => this.removeWhenEmpty() },
-			{ key: 'Mod-z', run: () => this.editor.commands.undo() },
-			{ key: 'Mod-y', run: () => this.editor.commands.redo() },
-			{ key: 'Shift-Mod-z', run: () => this.editor.commands.redo() }
-		];
+			(error) => console.error('Failed to load the code block editor', error)
+		);
 	}
 
-	// Move the selection out of the block when an arrow key is pressed at its edge.
-	private maybeEscape(unit: 'char' | 'line', dir: -1 | 1): boolean {
-		const { state } = this.cm;
-		const { main } = state.selection;
-		if (!main.empty) return false;
+	private restoreFocus() {
+		const inner = this.inner;
+		const pos = this.getPos();
+		if (!inner || pos === undefined) return;
 
-		if (unit === 'line') {
-			const line = state.doc.lineAt(main.head);
-			if (dir < 0 ? line.from > 0 : line.to < state.doc.length) return false;
-		} else if (dir < 0 ? main.from > 0 : main.to < state.doc.length) {
-			return false;
+		// Only follow the selection if it is still inside this block
+		const { from, to } = this.editor.state.selection;
+		const start = pos + 1;
+		const end = pos + this.node.nodeSize - 1;
+		if (this.wantsSelection && from >= start && to <= end) {
+			inner.setSelection(from - start, to - start);
+		} else if (this.wantsFocus) {
+			inner.selectNode();
 		}
-
-		const pos = this.getPos();
-		if (pos === undefined) return false;
-
-		const after = pos + this.node.nodeSize;
-
-		// Arrowing down out of a trailing code block: create a paragraph to land in.
-		if (dir > 0 && unit === 'line' && after >= this.view.state.doc.content.size) {
-			const paragraph = this.view.state.schema.nodes.paragraph.createAndFill();
-			if (!paragraph) return false;
-			const tr = this.view.state.tr.insert(after, paragraph);
-			tr.setSelection(TextSelection.create(tr.doc, after + 1));
-			this.view.dispatch(tr.scrollIntoView());
-			this.view.focus();
-			return true;
-		}
-
-		const selection = Selection.near(this.view.state.doc.resolve(dir < 0 ? pos : after), dir);
-		this.view.dispatch(this.view.state.tr.setSelection(selection).scrollIntoView());
-		this.view.focus();
-		return true;
 	}
 
-	private escape(): boolean {
-		const pos = this.getPos();
-		if (pos === undefined) return false;
-		const selection = Selection.near(this.view.state.doc.resolve(pos + this.node.nodeSize), 1);
-		this.view.dispatch(this.view.state.tr.setSelection(selection).scrollIntoView());
-		this.view.focus();
-		return true;
-	}
-
-	// Backspace in an empty block converts it back to a paragraph.
-	private removeWhenEmpty(): boolean {
-		if (this.cm.state.doc.length > 0) return false;
-		const pos = this.getPos();
-		if (pos === undefined) return false;
-
-		const paragraph = this.view.state.schema.nodes.paragraph.createAndFill();
-		if (!paragraph) return false;
-
-		const tr = this.view.state.tr.replaceWith(pos, pos + this.node.nodeSize, paragraph);
-		tr.setSelection(TextSelection.create(tr.doc, pos + 1));
-		this.view.dispatch(tr);
-		this.view.focus();
-		return true;
-	}
-
-	// Apply external changes (undo, collaboration, setContent) to CodeMirror.
 	update(node: ProseMirrorNode): boolean {
+		if (this.inner) return this.inner.update(node);
 		if (node.type !== this.node.type) return false;
-
-		const previousLanguage = this.node.attrs.language;
 		this.node = node;
-
-		if (node.attrs.language !== previousLanguage) {
-			this.syncSelect();
-			this.cm.dispatch({
-				effects: this.languageCompartment.reconfigure(this.languageExtension())
-			});
-		}
-
-		const newText = node.textContent;
-		const currentText = this.cm.state.doc.toString();
-		if (newText !== currentText) {
-			let start = 0;
-			let currentEnd = currentText.length;
-			let newEnd = newText.length;
-			while (
-				start < currentEnd &&
-				start < newEnd &&
-				currentText.charCodeAt(start) === newText.charCodeAt(start)
-			) {
-				start++;
-			}
-			while (
-				currentEnd > start &&
-				newEnd > start &&
-				currentText.charCodeAt(currentEnd - 1) === newText.charCodeAt(newEnd - 1)
-			) {
-				currentEnd--;
-				newEnd--;
-			}
-			this.updating = true;
-			this.cm.dispatch({
-				changes: { from: start, to: currentEnd, insert: newText.slice(start, newEnd) }
-			});
-			this.updating = false;
-		}
+		this.code.textContent = node.textContent;
 		return true;
 	}
 
 	setSelection(anchor: number, head: number) {
-		this.cm.focus();
-		this.updating = true;
-		this.cm.dispatch({ selection: { anchor, head } });
-		this.updating = false;
+		if (this.inner) this.inner.setSelection(anchor, head);
+		else this.wantsSelection = true;
 	}
 
 	selectNode() {
-		this.cm.focus();
+		if (this.inner) this.inner.selectNode();
+		else this.wantsFocus = true;
 	}
 
+	// The placeholder isn't editable; swallowing events also stops a key press from
+	// replacing the whole block while it is selected
 	stopEvent() {
 		return true;
 	}
@@ -335,7 +127,8 @@ class CodeBlockView implements NodeView {
 	}
 
 	destroy() {
-		this.cm.destroy();
+		this.destroyed = true;
+		this.inner?.destroy();
 	}
 }
 
@@ -367,7 +160,8 @@ function arrowIntoCodeBlock(direction: 'left' | 'right' | 'up' | 'down'): Keyboa
 /**
  * CodeBlock extension whose blocks are full CodeMirror editors: syntax
  * highlighting, autocompletion, bracket matching and smart indentation, with a
- * per-block language picker. Serializes to standard
+ * per-block language picker. CodeMirror itself loads on demand, the first time a code block
+ * is rendered. Serializes to standard
  * `<pre><code class="language-...">` HTML, so content round-trips unchanged.
  */
 export const CodeBlockEditor = CodeBlock.extend<CodeBlockEditorOptions>({
@@ -391,13 +185,7 @@ export const CodeBlockEditor = CodeBlock.extend<CodeBlockEditorOptions>({
 	},
 
 	addNodeView() {
-		const configured = this.options.languages;
-		const languages = configured
-			? configured
-					.map((id) => resolveCodeBlockLanguage(id))
-					.filter((def): def is CodeBlockLanguageDef => Boolean(def))
-			: codeBlockLanguages;
-
-		return ({ node, editor, getPos }) => new CodeBlockView(node, editor, getPos, languages);
+		const languageIds = this.options.languages;
+		return ({ node, editor, getPos }) => new LazyCodeBlockView(node, editor, getPos, languageIds);
 	}
 });

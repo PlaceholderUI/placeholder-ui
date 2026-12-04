@@ -285,7 +285,7 @@ const theme = {
 
     // Layout (use 68px for the site Navbar variant)
     '--header-height': '46px',
-    '--page-content-height': 'calc(100vh - var(--header-height))'
+    '--page-content-height': 'calc(100dvh - var(--header-height))'
   },
 
   dark: { // optional overrides while html.dark is active

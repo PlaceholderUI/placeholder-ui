@@ -162,6 +162,8 @@ export type {
 export { default as TipTapBubble } from './editors/tiptap/TipTapBubble.svelte';
 export type { TipTapBubbleProps } from './editors/tiptap/TipTapBubble.svelte';
 export type { CollaborationConfig, CollaborationUser } from './editors/tiptap/collaboration.js';
+export { tipTapFeatures } from './editors/tiptap/features.js';
+export type { TipTapFeature } from './editors/tiptap/features.js';
 export {
 	ClassAttribute,
 	defaultClassAttributeTypes,

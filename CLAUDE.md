@@ -108,6 +108,10 @@ If adding a variant to an existing component (e.g., TipTapBubble alongside TipTa
 ### Editor Components
 
 - **TipTap** (`src/lib/editors/tiptap/`) — Rich text editor with fixed toolbar and bubble menu variants. Custom extensions in `extensions/`. Reusable toolbar buttons in `toolbar/`.
+  Both variants build their extensions in `features.ts` (the `features` prop trims toolbar and schema).
+  The large optional parts load with `import()`: Yjs/collaboration in `features.ts`, CodeMirror for code
+  blocks via `extensions/codeBlockView.ts` and for the HTML view in `toolbar/HtmlButton.svelte`. Keep
+  those out of static imports; small extensions stay static so editors are created synchronously.
 - **CodeMirror** (`src/lib/editors/CodeMirror.svelte`) — Code editor and read-only viewer. Its languages come from `src/lib/editors/codemirror/languages.ts`, the registry rich code blocks also use; add a language there, not in either editor.
 
 ### Formatting

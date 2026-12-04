@@ -210,6 +210,21 @@ ORDER BY Documents DESC;</code></pre>
 		/>
 	</Paper>
 
+	<Paper title="Smaller Feature Sets">
+		<p class="description">
+			Pass <code>features</code> to choose the toolbar buttons and the extensions behind them, so a
+			simple text field offers only what it needs. Content a missing feature would handle (a table
+			without <code>'table'</code>, for example) is dropped. The default is
+			<code>tipTapFeatures</code>
+			(every feature); filter it to leave out just a few. Also available on
+			<code>TipTapBubble</code>.
+		</p>
+		<TipTap
+			features={['bold', 'italic', 'underline', 'link', 'lists']}
+			placeholder="A simple text field: bold, italic, underline, links and lists..."
+		/>
+	</Paper>
+
 	<Paper title="Bubble Menu Variant">
 		<p class="description">
 			An alternate editor that uses a floating bubble menu instead of a fixed toolbar. Select text

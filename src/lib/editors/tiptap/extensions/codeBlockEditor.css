@@ -17,6 +17,27 @@
 	border-color: var(--ui-tertiary, #40c5b5);
 }
 
+/* Plain text shown while CodeMirror loads; matches the editor's font and padding */
+.code-block-editor.code-block-loading pre {
+	margin: 0;
+	padding: 0.75rem 0.875rem;
+	font-family: 'Monaco', 'Courier New', monospace;
+	font-size: 0.875em;
+	line-height: 1.5;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+/* Outranks the editors' inline `code` styling (.editor-content .ProseMirror code, plus its
+   .dark variant) */
+.ProseMirror .code-block-editor.code-block-loading pre code,
+.dark .ProseMirror .code-block-editor.code-block-loading pre code {
+	padding: 0;
+	background: none;
+	font: inherit;
+	color: var(--text-color, #1a1a1a);
+}
+
 .code-block-editor .cm-editor {
 	background: transparent;
 }

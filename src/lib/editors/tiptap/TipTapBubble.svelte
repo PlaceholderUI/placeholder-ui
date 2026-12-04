@@ -1,30 +1,16 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
 	import { useDialogEvents } from '#lib/ui/DialogEvents.svelte.js';
-	import { Editor, Extension, type AnyExtension, type FocusPosition } from '@tiptap/core';
-	import { StarterKit } from '@tiptap/starter-kit';
-	import { BubbleMenu } from '@tiptap/extension-bubble-menu';
-	import Underline from '@tiptap/extension-underline';
-	import TextAlign from '@tiptap/extension-text-align';
-	import Link from '@tiptap/extension-link';
-	import Subscript from '@tiptap/extension-subscript';
-	import Superscript from '@tiptap/extension-superscript';
-	import Image from '@tiptap/extension-image';
-	import { TableKit } from '@tiptap/extension-table';
-	import Color from '@tiptap/extension-color';
-	import Placeholder from '@tiptap/extension-placeholder';
-	import { TextStyle } from '@tiptap/extension-text-style';
-	import Collaboration from '@tiptap/extension-collaboration';
-	import { CollaborationCaret } from '@tiptap/extension-collaboration-caret';
-	import {
-		Alert,
-		ClassAttribute,
-		CodeBlockEditor,
-		Div,
-		Span,
-		type CodeBlocksOptions
-	} from './extensions/index.js';
+	import { Editor, type AnyExtension, type FocusPosition } from '@tiptap/core';
+	import type { CodeBlocksOptions } from './extensions/CodeBlockEditor.js';
 	import type { CollaborationConfig } from './collaboration.js';
+	import {
+		buildEditorExtensions,
+		resolveFeatures,
+		tipTapFeatures,
+		type BubbleMenuSpec,
+		type TipTapFeature
+	} from './features.js';
 	import FormGroup from '#lib/form/FormGroup.svelte';
 	import LinkActionMenu from './LinkActionMenu.svelte';
 	import BoldButton from './toolbar/BoldButton.svelte';
@@ -68,12 +54,18 @@
 		onImageUpload?: (file: File) => Promise<string | null>;
 		/** Callback when content changes */
 		onUpdate?: (html: string) => void;
-		/** Opt-in real-time collaboration config. When provided, content syncs via Yjs. */
+		/** Opt-in real-time collaboration config. When provided, content syncs via Yjs. Yjs and
+		 * the collaboration extensions are only downloaded when this is set. */
 		collaboration?: CollaborationConfig;
 		/** Opt-in rich code blocks: CodeMirror-powered editing with syntax highlighting,
 		 * autocompletion and a per-block language picker. Pass true for all languages
-		 * or a config to narrow the offered languages and set the default. */
+		 * or a config to narrow the offered languages and set the default. CodeMirror is only
+		 * downloaded once a code block is shown. */
 		codeBlocks?: boolean | CodeBlocksOptions;
+		/** Bubble menu buttons and the extensions behind them (default: all, `tipTapFeatures`).
+		 * Leaving features out also drops that kind of content from the document. Read when the
+		 * editor is created. */
+		features?: readonly TipTapFeature[];
 		/** Additional TipTap extensions to register with the editor */
 		extensions?: AnyExtension[];
 	}
@@ -94,18 +86,38 @@
 		onUpdate,
 		collaboration,
 		codeBlocks = false,
+		features = tipTapFeatures,
 		extensions: customExtensions = []
 	}: TipTapBubbleProps = $props();
+
+	const enabled = $derived(resolveFeatures(features));
+	const canUploadImages = $derived(Boolean(onImageUpload) && enabled.has('image'));
+	const hasFormatting = $derived(
+		Boolean(codeBlocks) ||
+			(['bold', 'italic', 'strike', 'underline', 'code', 'color'] as const).some((f) =>
+				enabled.has(f)
+			)
+	);
+	const hasMenuButtons = $derived(
+		hasFormatting ||
+			(['headings', 'link', 'superscript', 'subscript', 'table'] as const).some((f) =>
+				enabled.has(f)
+			)
+	);
 
 	let element: HTMLElement | undefined = $state();
 	let bubbleMenuElement: HTMLDivElement | undefined = $state();
 	let linkBubbleMenuElement: HTMLDivElement | undefined = $state();
 	let editorState: { editor: Editor | null } = $state({ editor: null });
 	let isDragging = $state(false);
+	let loadFailed = $state(false);
+	let destroyed = false;
+	// Calls made before the editor exists (its extensions may still be loading)
+	const pending: ((editor: Editor) => void)[] = [];
 
 	// Handle dropped files
 	async function handleDrop(event: DragEvent) {
-		if (!onImageUpload || !editorState.editor) return;
+		if (!onImageUpload || !canUploadImages || !editorState.editor) return;
 
 		event.preventDefault();
 		isDragging = false;
@@ -125,14 +137,14 @@
 
 	// Handle drag over
 	function handleDragOver(event: DragEvent) {
-		if (!onImageUpload) return;
+		if (!canUploadImages) return;
 		event.preventDefault();
 		isDragging = true;
 	}
 
 	// Handle drag leave
 	function handleDragLeave(event: DragEvent) {
-		if (!onImageUpload) return;
+		if (!canUploadImages) return;
 		const relatedTarget = event.relatedTarget as Node | null;
 		if (!element?.contains(relatedTarget)) {
 			isDragging = false;
@@ -141,7 +153,7 @@
 
 	// Handle paste events
 	async function handlePaste(event: ClipboardEvent) {
-		if (!onImageUpload || !editorState.editor) return;
+		if (!onImageUpload || !canUploadImages || !editorState.editor) return;
 
 		const items = event.clipboardData?.items;
 		if (!items) return;
@@ -213,128 +225,10 @@
 		}
 	}
 
-	// Custom Tab Handler Extension
-	const TabHandler = Extension.create({
-		name: 'tabHandler',
+	function createEditor(extensions: AnyExtension[]) {
+		if (destroyed || !element) return;
 
-		addKeyboardShortcuts() {
-			return {
-				Tab: ({ editor }) => {
-					// Rich code blocks handle Tab inside CodeMirror; never replace a
-					// selected code block with spaces
-					if (codeBlocks && editor.isActive('codeBlock')) {
-						return false;
-					}
-					if (editor.isActive('listItem')) {
-						return editor.commands.sinkListItem('listItem');
-					}
-					if (editor.isActive('table')) {
-						return editor.commands.goToNextCell();
-					}
-					return editor.commands.insertContent('    ');
-				},
-				'Shift-Tab': ({ editor }) => {
-					if (editor.isActive('listItem')) {
-						return editor.commands.liftListItem('listItem');
-					}
-					if (editor.isActive('table')) {
-						return editor.commands.goToPreviousCell();
-					}
-					return false;
-				}
-			};
-		}
-	});
-
-	onMount(() => {
-		const extensions = [
-			Div,
-			Span,
-			StarterKit.configure({
-				undoRedo: collaboration ? false : undefined,
-				link: false,
-				underline: false,
-				codeBlock: codeBlocks ? false : undefined
-			}),
-			Underline,
-			TextStyle,
-			Color,
-			Placeholder.configure({
-				placeholder: placeholder
-			}),
-			TextAlign.configure({
-				types: ['heading', 'paragraph', 'div', 'span']
-			}),
-			Link.configure({
-				openOnClick: false,
-				enableClickSelection: true,
-				HTMLAttributes: {
-					class: 'editor-link',
-					// Override the extension's defaults (target="_blank", rel="noopener noreferrer nofollow")
-					// so links open in the same tab unless "open in new tab" is chosen.
-					target: null,
-					rel: null
-				}
-			}),
-			Subscript,
-			Superscript,
-			Image,
-			Alert,
-			TabHandler,
-			TableKit.configure({ table: { resizable: true } }),
-			// Keep `class` on standard nodes/marks so classes in loaded HTML survive
-			ClassAttribute,
-			...customExtensions
-		];
-
-		if (codeBlocks) {
-			const codeBlocksConfig = typeof codeBlocks === 'object' ? codeBlocks : {};
-			extensions.push(
-				CodeBlockEditor.configure({
-					languages: codeBlocksConfig.languages ?? null,
-					defaultLanguage: codeBlocksConfig.defaultLanguage ?? 'javascript'
-				})
-			);
-		}
-
-		if (bubbleMenuElement && editable) {
-			extensions.push(
-				BubbleMenu.extend({ name: 'formatBubbleMenu' }).configure({
-					pluginKey: 'formatBubbleMenu',
-					element: bubbleMenuElement,
-					shouldShow: ({ editor, state }) => {
-						const { from, to } = state.selection;
-						return from !== to && !editor.isActive('image') && !editor.isActive('link');
-					}
-				})
-			);
-		}
-
-		if (linkBubbleMenuElement) {
-			extensions.push(
-				BubbleMenu.extend({ name: 'linkActionBubbleMenu' }).configure({
-					pluginKey: 'linkActionBubbleMenu',
-					element: linkBubbleMenuElement,
-					shouldShow: ({ editor }) => Boolean(editor.getAttributes('link').href),
-					options: {
-						placement: 'top',
-						offset: 8
-					}
-				})
-			);
-		}
-
-		if (collaboration) {
-			extensions.push(
-				Collaboration.configure({ fragment: collaboration.fragment }),
-				CollaborationCaret.configure({
-					provider: collaboration.provider,
-					user: collaboration.user
-				})
-			);
-		}
-
-		editorState.editor = new Editor({
+		const editor = new Editor({
 			element: element,
 			extensions,
 			content: collaboration ? undefined : value,
@@ -354,10 +248,51 @@
 				}
 			}
 		});
+		editorState.editor = editor;
 
-		if (element) {
-			element.addEventListener('click', handleEditorClick, true);
-			element.addEventListener('paste', handlePaste as unknown as EventListener);
+		element.addEventListener('click', handleEditorClick, true);
+		element.addEventListener('paste', handlePaste as unknown as EventListener);
+
+		for (const run of pending.splice(0)) run(editor);
+	}
+
+	onMount(() => {
+		const bubbleMenus: BubbleMenuSpec[] = [];
+		if (bubbleMenuElement && editable) {
+			bubbleMenus.push({
+				name: 'formatBubbleMenu',
+				element: bubbleMenuElement,
+				shouldShow: ({ editor, state }) => {
+					const { from, to } = state.selection;
+					return from !== to && !editor.isActive('image') && !editor.isActive('link');
+				}
+			});
+		}
+		if (linkBubbleMenuElement) {
+			bubbleMenus.push({
+				name: 'linkActionBubbleMenu',
+				element: linkBubbleMenuElement,
+				shouldShow: ({ editor }) => Boolean(editor.getAttributes('link').href),
+				options: { placement: 'top', offset: 8 }
+			});
+		}
+
+		const extensions = buildEditorExtensions({
+			features: enabled,
+			placeholder,
+			codeBlocks,
+			collaboration,
+			custom: customExtensions,
+			bubbleMenus
+		});
+
+		if (Array.isArray(extensions)) {
+			createEditor(extensions);
+		} else {
+			extensions.then(createEditor, (error) => {
+				loadFailed = true;
+				console.error('TipTapBubble: failed to load editor extensions', error);
+			});
 		}
 	});
 
@@ -374,15 +309,24 @@
 	});
 
 	onDestroy(() => {
+		destroyed = true;
 		element?.removeEventListener('click', handleEditorClick, true);
 		element?.removeEventListener('paste', handlePaste as unknown as EventListener);
 		editorState.editor?.destroy();
 	});
 
+	// Runs now, or as soon as the editor has been created
+	function withEditor(run: (editor: Editor) => void) {
+		const editor = editorState.editor;
+		if (!editor) pending.push(run);
+		else if (!editor.isDestroyed) run(editor);
+	}
+
 	// Public API methods
 	export function getHTML(): string {
 		const editor = editorState.editor;
-		if (!editor || editor.isDestroyed) return '';
+		if (!editor) return collaboration ? '' : value;
+		if (editor.isDestroyed) return '';
 		return editor.getHTML();
 	}
 
@@ -393,21 +337,15 @@
 	}
 
 	export function setContent(html: string) {
-		const editor = editorState.editor;
-		if (!editor || editor.isDestroyed) return;
-		editor.commands.setContent(html);
+		withEditor((editor) => editor.commands.setContent(html));
 	}
 
 	export function clear() {
-		const editor = editorState.editor;
-		if (!editor || editor.isDestroyed) return;
-		editor.commands.clearContent();
+		withEditor((editor) => editor.commands.clearContent());
 	}
 
 	export function focus(position?: FocusPosition) {
-		const editor = editorState.editor;
-		if (!editor || editor.isDestroyed) return;
-		editor.commands.focus(position);
+		withEditor((editor) => editor.commands.focus(position));
 	}
 </script>
 
@@ -420,59 +358,69 @@
 		ondragleave={handleDragLeave}
 		ondrop={handleDrop}
 	>
-		{#if editable}
+		{#if editable && hasMenuButtons}
 			<div
 				bind:this={bubbleMenuElement}
 				class="bubble-menu"
 				style="visibility: hidden; opacity: 0; position: absolute;"
 			>
 				{#if editorState.editor}
-					<div class="bubble-menu-group">
-						<HeadingButton editor={editorState.editor} level={1} />
-						<HeadingButton editor={editorState.editor} level={2} />
-						<HeadingButton editor={editorState.editor} level={3} />
-					</div>
+					{@const editor = editorState.editor}
+					{#if enabled.has('headings')}
+						<div class="bubble-menu-group">
+							<HeadingButton {editor} level={1} />
+							<HeadingButton {editor} level={2} />
+							<HeadingButton {editor} level={3} />
+						</div>
+					{/if}
 
-					<div class="bubble-menu-divider"></div>
+					{#if hasFormatting}
+						<div class="bubble-menu-divider"></div>
+						<div class="bubble-menu-group">
+							{#if enabled.has('bold')}<BoldButton {editor} />{/if}
+							{#if enabled.has('italic')}<ItalicButton {editor} />{/if}
+							{#if enabled.has('strike')}<StrikethroughButton {editor} />{/if}
+							{#if enabled.has('underline')}<UnderlineButton {editor} />{/if}
+							{#if enabled.has('code')}<CodeButton {editor} />{/if}
+							{#if codeBlocks}<CodeBlockButton {editor} />{/if}
+							{#if enabled.has('color')}<ColorButton {editor} />{/if}
+						</div>
+					{/if}
 
-					<div class="bubble-menu-group">
-						<BoldButton editor={editorState.editor} />
-						<ItalicButton editor={editorState.editor} />
-						<StrikethroughButton editor={editorState.editor} />
-						<UnderlineButton editor={editorState.editor} />
-						<CodeButton editor={editorState.editor} />
-						{#if codeBlocks}
-							<CodeBlockButton editor={editorState.editor} />
-						{/if}
-						<ColorButton editor={editorState.editor} />
-					</div>
+					{#if enabled.has('link') || enabled.has('superscript') || enabled.has('subscript')}
+						<div class="bubble-menu-divider"></div>
+						<div class="bubble-menu-group">
+							{#if enabled.has('link')}<LinkButton {editor} />{/if}
+							{#if enabled.has('superscript')}<SuperscriptButton {editor} />{/if}
+							{#if enabled.has('subscript')}<SubscriptButton {editor} />{/if}
+						</div>
+					{/if}
 
-					<div class="bubble-menu-divider"></div>
-
-					<div class="bubble-menu-group">
-						<LinkButton editor={editorState.editor} />
-						<SuperscriptButton editor={editorState.editor} />
-						<SubscriptButton editor={editorState.editor} />
-					</div>
-
-					<div class="bubble-menu-divider"></div>
-
-					<div class="bubble-menu-group">
-						<TableButton editor={editorState.editor} />
-					</div>
+					{#if enabled.has('table')}
+						<div class="bubble-menu-divider"></div>
+						<div class="bubble-menu-group">
+							<TableButton {editor} />
+						</div>
+					{/if}
 				{/if}
 			</div>
 		{/if}
 
-		<div
-			bind:this={linkBubbleMenuElement}
-			class="link-bubble-menu"
-			style="visibility: hidden; opacity: 0; position: absolute;"
-		>
-			{#if editorState.editor}
-				<LinkActionMenu editor={editorState.editor} {editable} />
-			{/if}
-		</div>
+		{#if loadFailed}
+			<p class="load-error">The editor couldn't load. Reload the page to try again.</p>
+		{/if}
+
+		{#if enabled.has('link')}
+			<div
+				bind:this={linkBubbleMenuElement}
+				class="link-bubble-menu"
+				style="visibility: hidden; opacity: 0; position: absolute;"
+			>
+				{#if editorState.editor}
+					<LinkActionMenu editor={editorState.editor} {editable} />
+				{/if}
+			</div>
+		{/if}
 
 		<div class="editor-content" bind:this={element}></div>
 	</div>
@@ -520,6 +468,17 @@
 		height: 1.5rem;
 		background: var(--border-color);
 		margin: 0 0.25rem;
+	}
+
+	/* A group's divider has nothing to separate when earlier groups are switched off */
+	.bubble-menu-divider:first-child {
+		display: none;
+	}
+
+	.load-error {
+		margin: 0;
+		padding: 1rem 1rem 0;
+		color: var(--text-color);
 	}
 
 	.link-bubble-menu {

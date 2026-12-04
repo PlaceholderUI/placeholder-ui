@@ -114,6 +114,16 @@
 	font-size: var(--ui-font-size);
 }
 
+/* dvh tracks the visible viewport on mobile browsers (100vh includes the area behind the
+   collapsing address bar, so content sized with it runs off the bottom). Custom properties
+   aren't validated when parsed, so a second declaration in the rule above wouldn't fall back:
+   older browsers would keep the dvh value and drop every height that uses it. Hence @supports. */
+@supports (height: 100dvh) {
+	:root {
+		--page-content-height: calc(100dvh - var(--header-height));
+	}
+}
+
 /* The `site` Navbar variant is a taller marketing header. Raising the token here (rather than
    on the header itself) keeps --page-content-height, Sidenav and Drawer in step with it.
    :where() keeps specificity at :root level so a consumer's own --header-height still wins. */
