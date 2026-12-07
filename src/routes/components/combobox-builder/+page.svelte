@@ -225,6 +225,10 @@
 				<li><strong>Multiple selection:</strong> Check multiple items for SelectMulti use cases</li>
 				<li><strong>Inline editing:</strong> Edit labels and values directly in the table</li>
 				<li>
+					<strong>Reorder items:</strong> Drag the grip handle, or focus it and use the arrow keys.
+					Press Esc mid-drag to cancel. Set <code>disableReorder</code> to turn this off
+				</li>
+				<li>
 					<strong>Keyboard support:</strong> Press Enter in an item row to jump back to the empty row
 				</li>
 				<li>

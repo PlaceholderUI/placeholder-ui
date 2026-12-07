@@ -6,6 +6,8 @@
 		items?: string[];
 		/** Placeholder for value input field */
 		placeholder?: string;
+		/** Hide the drag handles and disable reordering */
+		disableReorder?: boolean;
 		/** Additional CSS classes */
 		class?: string;
 		/** Callback when items change */
@@ -14,21 +16,57 @@
 </script>
 
 <script lang="ts">
+	import { tick, untrack } from 'svelte';
 	import ActionIcon from '#lib/ui/ActionIcon.svelte';
 	import Button from '#lib/ui/Button.svelte';
-	import { iconPlus, iconTrash } from '#lib/icon/index.js';
+	import Icon from '#lib/icon/Icon.svelte';
+	import Sortable from '#lib/ui/Sortable.svelte';
+	import { iconGripVertical, iconPlus, iconTrash } from '#lib/icon/index.js';
 	import FormGroup from './FormGroup.svelte';
 
 	let {
 		label = '',
 		items = $bindable([]),
 		placeholder = 'Value',
+		disableReorder = false,
 		class: classes = '',
 		onchange
 	}: StringArrayBuilderProps = $props();
 
 	let newValue = $state('');
 	let valueInputEl: HTMLInputElement | undefined = $state(undefined);
+	let handleEls: HTMLElement[] = $state([]);
+
+	// Rows give each item a stable key, so inputs keep focus while editing and rows can animate
+	// when reordered. Items are plain strings that change on every keystroke, so they can't be keys.
+	interface Row {
+		id: number;
+		value: string;
+	}
+
+	let nextId = 0;
+	let rows: Row[] = $state(untrack(() => toRows(items, [])));
+
+	function toRows(values: string[], previous: Row[]): Row[] {
+		return values.map((value, i) => ({ id: previous[i]?.id ?? nextId++, value }));
+	}
+
+	// Pick up changes made to `items` from outside (ids are kept by position)
+	$effect.pre(() => {
+		const current = items;
+		untrack(() => {
+			if (rows.length === current.length && rows.every((row, i) => row.value === current[i])) {
+				return;
+			}
+			rows = toRows(current, rows);
+		});
+	});
+
+	function commit(next: Row[]) {
+		rows = next;
+		items = next.map((row) => row.value);
+		notifyChange();
+	}
 
 	function valueExists(value: string, excludeIndex: number | undefined = undefined): boolean {
 		return items.some((item, i) => item === value && i !== excludeIndex);
@@ -41,24 +79,39 @@
 		if (!trimmed) return;
 		if (isDuplicateNewValue) return;
 
-		items = [...items, trimmed];
+		commit([...rows, { id: nextId++, value: trimmed }]);
 		newValue = '';
-
-		notifyChange();
 
 		valueInputEl?.focus();
 	}
 
 	function removeItem(index: number) {
-		items = items.filter((_, i) => i !== index);
-		notifyChange();
+		commit(rows.filter((_, i) => i !== index));
 	}
 
 	function updateItem(index: number, newVal: string) {
 		if (valueExists(newVal, index)) return;
 
-		items = items.map((item, i) => (i === index ? newVal : item));
-		notifyChange();
+		commit(rows.map((row, i) => (i === index ? { ...row, value: newVal } : row)));
+	}
+
+	async function moveItem(from: number, to: number) {
+		if (to < 0 || to >= rows.length) return;
+		const next = rows.slice();
+		const [moved] = next.splice(from, 1);
+		next.splice(to, 0, moved);
+		commit(next);
+
+		// The keyed row is moved in the DOM, which drops focus: put it back on the handle
+		await tick();
+		handleEls[to]?.focus();
+	}
+
+	function handleGripKeyDown(e: KeyboardEvent, index: number) {
+		if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+			e.preventDefault();
+			moveItem(index, e.key === 'ArrowUp' ? index - 1 : index + 1);
+		}
 	}
 
 	function notifyChange() {
@@ -73,7 +126,7 @@
 	}
 </script>
 
-<div class="string-array-builder {classes}">
+<div class="string-array-builder {classes}" class:reorderable={!disableReorder}>
 	{#if label}
 		<FormGroup {label}>
 			<div></div>
@@ -82,31 +135,56 @@
 
 	<div class="builder-content">
 		<!-- Existing items -->
-		{#each items as item, index (index)}
-			<div class="item-row">
-				<div class="col-value">
-					<input
-						type="text"
-						class="item-input"
-						value={item}
-						oninput={(e) => updateItem(index, e.currentTarget.value)}
-						{placeholder}
-					/>
+		<Sortable
+			bind:items={rows}
+			getKey={(row) => row.id}
+			handle=".drag-handle"
+			disabled={disableReorder}
+			class="item-list"
+			onChange={commit}
+		>
+			{#snippet children(row, index)}
+				<div class="item-row">
+					{#if !disableReorder}
+						<span
+							bind:this={handleEls[index]}
+							class="drag-handle"
+							role="button"
+							tabindex="0"
+							aria-label="Reorder {row.value || 'item'}. Use the arrow keys to move it."
+							title="Drag to reorder"
+							onkeydown={(e) => handleGripKeyDown(e, index)}
+						>
+							<Icon svg={iconGripVertical} size="1rem" />
+						</span>
+					{/if}
+					<div class="col-value">
+						<input
+							type="text"
+							class="item-input"
+							value={row.value}
+							oninput={(e) => updateItem(index, e.currentTarget.value)}
+							{placeholder}
+						/>
+					</div>
+					<div class="col-actions">
+						<ActionIcon
+							variant="danger-subtle"
+							svg={iconTrash}
+							size="1rem"
+							onclick={() => removeItem(index)}
+							tooltip="Remove item"
+						/>
+					</div>
 				</div>
-				<div class="col-actions">
-					<ActionIcon
-						variant="danger-subtle"
-						svg={iconTrash}
-						size="1rem"
-						onclick={() => removeItem(index)}
-						tooltip="Remove item"
-					/>
-				</div>
-			</div>
-		{/each}
+			{/snippet}
+		</Sortable>
 
 		<!-- Add new item row -->
 		<div class="add-row">
+			{#if !disableReorder}
+				<span class="drag-handle-spacer"></span>
+			{/if}
 			<div class="col-value">
 				<input
 					bind:this={valueInputEl}
@@ -169,10 +247,44 @@
 		align-items: center;
 	}
 
+	.reorderable .item-row,
+	.reorderable .add-row {
+		grid-template-columns: 1.25rem 1fr 2.5rem;
+	}
+
+	/* Rows carry their own vertical padding */
+	.string-array-builder :global(.item-list) {
+		gap: 0;
+	}
+
 	.col-actions {
 		display: flex;
 		justify-content: center;
 		align-items: center;
+	}
+
+	.drag-handle {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		height: 100%;
+		color: var(--text-muted);
+		cursor: grab;
+		border-radius: var(--ui-radius-sm);
+		touch-action: none;
+	}
+
+	.drag-handle:hover {
+		color: var(--text-color);
+	}
+
+	.drag-handle:active {
+		cursor: grabbing;
+	}
+
+	.drag-handle:focus-visible {
+		outline: 2px solid var(--ui-focus-color);
+		outline-offset: 1px;
 	}
 
 	.item-input {
@@ -237,6 +349,11 @@
 		.add-row {
 			grid-template-columns: 1fr 2rem;
 			gap: 0.25rem;
+		}
+
+		.reorderable .item-row,
+		.reorderable .add-row {
+			grid-template-columns: 1rem 1fr 2rem;
 		}
 
 		.item-input {

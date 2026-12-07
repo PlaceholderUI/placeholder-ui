@@ -81,6 +81,10 @@
 				<li><strong>Add values:</strong> Type and press Enter or click the + button</li>
 				<li><strong>Remove values:</strong> Click the trash icon</li>
 				<li><strong>Inline editing:</strong> Edit values directly in the table</li>
+				<li>
+					<strong>Reorder values:</strong> Drag the grip handle, or focus it and use the arrow keys.
+					Press Esc mid-drag to cancel. Set <code>disableReorder</code> to turn this off
+				</li>
 				<li><strong>Duplicate detection:</strong> Prevents adding the same value twice</li>
 				<li><strong>Two-way binding:</strong> Use bind:items for reactive updates</li>
 				<li><strong>Change callback:</strong> onchange event fires when items change</li>

@@ -20,6 +20,8 @@
 		hideSelected?: boolean;
 		/** Disable auto-copying the label into the value field */
 		disableValueSync?: boolean;
+		/** Hide the drag handles and disable reordering */
+		disableReorder?: boolean;
 		/** Allow multiple items to share the same value. Note: default-value tracking is keyed by value, so items sharing a value also share their selected state */
 		allowDuplicateValues?: boolean;
 		/** Additional CSS classes */
@@ -30,10 +32,12 @@
 </script>
 
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import ActionIcon from '#lib/ui/ActionIcon.svelte';
+	import Icon from '#lib/icon/Icon.svelte';
+	import Sortable from '#lib/ui/Sortable.svelte';
 	import Checkbox from './Checkbox.svelte';
-	import { iconTrash } from '#lib/icon/index.js';
+	import { iconGripVertical, iconTrash } from '#lib/icon/index.js';
 	import FormGroup from './FormGroup.svelte';
 
 	let {
@@ -46,6 +50,7 @@
 		valuePlaceholder = undefined,
 		hideSelected = false,
 		disableValueSync = false,
+		disableReorder = false,
 		allowDuplicateValues = false,
 		class: classes = '',
 		onchange
@@ -57,6 +62,42 @@
 	let labelInputEl: HTMLInputElement | undefined = $state(undefined);
 	let itemLabelInputs: HTMLInputElement[] = $state([]);
 	let itemValueInputs: HTMLInputElement[] = $state([]);
+	let handleEls: HTMLElement[] = $state([]);
+
+	// Rows give each item a stable key, so inputs keep focus while editing and rows can animate
+	// when reordered. Edits replace the item object, so the items themselves can't be keys.
+	interface Row {
+		id: number;
+		item: ComboBoxItem;
+	}
+
+	let nextId = 0;
+	let rows: Row[] = $state(untrack(() => toRows(items, [])));
+
+	function toRows(list: ComboBoxItem[], previous: Row[]): Row[] {
+		return list.map((item, i) => ({ id: previous[i]?.id ?? nextId++, item }));
+	}
+
+	// Pick up changes made to `items` from outside (ids are kept by position)
+	$effect.pre(() => {
+		const current = items;
+		untrack(() => {
+			if (rows.length === current.length && rows.every((row, i) => row.item === current[i])) {
+				return;
+			}
+			rows = toRows(current, rows);
+		});
+	});
+
+	/** Writes new rows back to `items`; call notifyChange() once defaults are updated too */
+	function setRows(next: Row[]) {
+		rows = next;
+		items = next.map((row) => row.item);
+	}
+
+	function setItems(next: ComboBoxItem[]) {
+		setRows(next.map((item, i) => ({ id: rows[i].id, item })));
+	}
 
 	// Typing in the empty bottom row immediately creates a real item and moves focus into it
 	async function handleNewInput(
@@ -72,7 +113,7 @@
 				? { label: text, value: disableValueSync ? '' : text }
 				: { label: '', value: text };
 
-		items = [...items, newItem];
+		setRows([...rows, { id: nextId++, item: newItem }]);
 		notifyChange();
 
 		await tick();
@@ -94,7 +135,7 @@
 
 	function removeItem(index: number) {
 		const removedItem = items[index];
-		items = items.filter((_, i) => i !== index);
+		setRows(rows.filter((_, i) => i !== index));
 
 		// Remove from defaults if it was selected and no remaining item shares the value
 		if (
@@ -128,14 +169,14 @@
 		// If they were in sync, also update the value to maintain exact match (if it wouldn't create a duplicate)
 		if (wasInSync && (allowDuplicateValues || !valueExists(label, index))) {
 			const oldValue = currentItem.value;
-			items = items.map((item, i) => (i === index ? { ...item, label, value: label } : item));
+			setItems(items.map((item, i) => (i === index ? { ...item, label, value: label } : item)));
 
 			// Update defaults if the value was changed and no remaining item shares the old value
 			if (defaultValues.includes(oldValue) && !items.some((item) => item.value === oldValue)) {
 				defaultValues = defaultValues.map((v) => (v === oldValue ? label : v));
 			}
 		} else {
-			items = items.map((item, i) => (i === index ? { ...item, label } : item));
+			setItems(items.map((item, i) => (i === index ? { ...item, label } : item)));
 		}
 
 		notifyChange();
@@ -146,7 +187,7 @@
 		if (!allowDuplicateValues && valueExists(newVal, index)) return;
 
 		const oldValue = items[index].value;
-		items = items.map((item, i) => (i === index ? { ...item, value: newVal } : item));
+		setItems(items.map((item, i) => (i === index ? { ...item, value: newVal } : item)));
 
 		// Update defaults if the value was changed and no remaining item shares the old value
 		if (defaultValues.includes(oldValue) && !items.some((item) => item.value === oldValue)) {
@@ -158,6 +199,30 @@
 
 	function notifyChange() {
 		onchange?.(items, defaultValues);
+	}
+
+	function handleReorder(next: Row[]) {
+		setRows(next);
+		notifyChange();
+	}
+
+	async function moveItem(from: number, to: number) {
+		if (to < 0 || to >= rows.length) return;
+		const next = rows.slice();
+		const [moved] = next.splice(from, 1);
+		next.splice(to, 0, moved);
+		handleReorder(next);
+
+		// The keyed row is moved in the DOM, which drops focus: put it back on the handle
+		await tick();
+		handleEls[to]?.focus();
+	}
+
+	function handleGripKeyDown(e: KeyboardEvent, index: number) {
+		if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+			e.preventDefault();
+			moveItem(index, e.key === 'ArrowUp' ? index - 1 : index + 1);
+		}
 	}
 
 	// Enter in an item row jumps back to the empty row for quick entry of the next item
@@ -189,11 +254,14 @@
 		</FormGroup>
 	{/if}
 
-	<div class="builder-content" class:no-selected={hideSelected}>
+	<div class="builder-content" class:no-selected={hideSelected} class:reorderable={!disableReorder}>
 		<!-- Header row -->
 		<div class="header-row">
+			{#if !disableReorder}
+				<div class="col-handle"></div>
+			{/if}
 			{#if !hideSelected}
-				<div class="col-default">Selected</div>
+				<div class="col-default"></div>
 			{/if}
 			<div class="col-label">{labelHeader}</div>
 			<div class="col-value">{valueHeader}</div>
@@ -201,52 +269,80 @@
 		</div>
 
 		<!-- Existing items -->
-		{#each items as item, index (index)}
-			<div class="item-row">
-				{#if !hideSelected}
-					<div class="col-default">
-						<Checkbox
-							checked={defaultValues.includes(item.value)}
-							onchange={(checked) => toggleDefault(item.value, checked)}
+		<Sortable
+			bind:items={rows}
+			getKey={(row) => row.id}
+			handle=".drag-handle"
+			disabled={disableReorder}
+			class="item-list"
+			onChange={handleReorder}
+		>
+			{#snippet children(row, index)}
+				<div class="item-row">
+					{#if !disableReorder}
+						<span
+							bind:this={handleEls[index]}
+							class="col-handle drag-handle"
+							role="button"
+							tabindex="0"
+							aria-label="Reorder {row.item.label ||
+								row.item.value ||
+								'item'}. Use the arrow keys to move it."
+							title="Drag to reorder"
+							onkeydown={(e) => handleGripKeyDown(e, index)}
+						>
+							<Icon svg={iconGripVertical} size="1rem" />
+						</span>
+					{/if}
+					{#if !hideSelected}
+						<div class="col-default">
+							<Checkbox
+								checked={defaultValues.includes(row.item.value)}
+								ariaLabel="Selected by default: {row.item.label || row.item.value || 'item'}"
+								onchange={(checked) => toggleDefault(row.item.value, checked)}
+							/>
+						</div>
+					{/if}
+					<div class="col-label">
+						<input
+							bind:this={itemLabelInputs[index]}
+							type="text"
+							class="item-input"
+							value={row.item.label}
+							oninput={(e) => updateItemLabel(index, e.currentTarget.value)}
+							onkeydown={handleItemKeyDown}
+							placeholder={effectiveLabelPlaceholder}
 						/>
 					</div>
-				{/if}
-				<div class="col-label">
-					<input
-						bind:this={itemLabelInputs[index]}
-						type="text"
-						class="item-input"
-						value={item.label}
-						oninput={(e) => updateItemLabel(index, e.currentTarget.value)}
-						onkeydown={handleItemKeyDown}
-						placeholder={effectiveLabelPlaceholder}
-					/>
+					<div class="col-value">
+						<input
+							bind:this={itemValueInputs[index]}
+							type="text"
+							class="item-input"
+							value={row.item.value}
+							oninput={(e) => updateItemValue(index, e.currentTarget.value)}
+							onkeydown={handleItemKeyDown}
+							placeholder={effectiveValuePlaceholder}
+						/>
+					</div>
+					<div class="col-actions">
+						<ActionIcon
+							variant="danger-subtle"
+							svg={iconTrash}
+							size="1rem"
+							onclick={() => removeItem(index)}
+							tooltip="Remove item"
+						/>
+					</div>
 				</div>
-				<div class="col-value">
-					<input
-						bind:this={itemValueInputs[index]}
-						type="text"
-						class="item-input"
-						value={item.value}
-						oninput={(e) => updateItemValue(index, e.currentTarget.value)}
-						onkeydown={handleItemKeyDown}
-						placeholder={effectiveValuePlaceholder}
-					/>
-				</div>
-				<div class="col-actions">
-					<ActionIcon
-						variant="danger-subtle"
-						svg={iconTrash}
-						size="1rem"
-						onclick={() => removeItem(index)}
-						tooltip="Remove item"
-					/>
-				</div>
-			</div>
-		{/each}
+			{/snippet}
+		</Sortable>
 
 		<!-- Add new item row -->
 		<div class="add-row">
+			{#if !disableReorder}
+				<div class="col-handle"></div>
+			{/if}
 			{#if !hideSelected}
 				<div class="col-default"></div>
 			{/if}
@@ -301,9 +397,26 @@
 		grid-template-columns: 1fr 1fr 2.5rem;
 	}
 
+	/* Rows carry their own padding and borders */
+	.builder-content :global(.item-list) {
+		gap: 0;
+	}
+
+	.reorderable .header-row,
+	.reorderable .item-row,
+	.reorderable .add-row {
+		grid-template-columns: 1rem 1.5rem 1fr 1fr 2.5rem;
+	}
+
+	.reorderable.no-selected .header-row,
+	.reorderable.no-selected .item-row,
+	.reorderable.no-selected .add-row {
+		grid-template-columns: 1rem 1fr 1fr 2.5rem;
+	}
+
 	.header-row {
 		display: grid;
-		grid-template-columns: 3.5rem 1fr 1fr 2.5rem;
+		grid-template-columns: 1.5rem 1fr 1fr 2.5rem;
 		gap: 0.5rem;
 		padding: 0.5rem 0.75rem;
 		background-color: var(--input-bg-color);
@@ -318,7 +431,7 @@
 	.item-row,
 	.add-row {
 		display: grid;
-		grid-template-columns: 3.5rem 1fr 1fr 2.5rem;
+		grid-template-columns: 1.5rem 1fr 1fr 2.5rem;
 		gap: 0.5rem;
 		padding: 0.5rem 0.75rem;
 		align-items: center;
@@ -344,6 +457,30 @@
 		display: flex;
 		justify-content: center;
 		align-items: center;
+	}
+
+	.drag-handle {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		height: 100%;
+		color: var(--text-muted);
+		cursor: grab;
+		border-radius: var(--ui-radius-sm);
+		touch-action: none;
+	}
+
+	.drag-handle:hover {
+		color: var(--text-color);
+	}
+
+	.drag-handle:active {
+		cursor: grabbing;
+	}
+
+	.drag-handle:focus-visible {
+		outline: 2px solid var(--ui-focus-color);
+		outline-offset: 1px;
 	}
 
 	.item-input {
@@ -396,7 +533,7 @@
 		.header-row,
 		.item-row,
 		.add-row {
-			grid-template-columns: 2.5rem 1fr 1fr 2rem;
+			grid-template-columns: 1.5rem 1fr 1fr 2rem;
 			gap: 0.25rem;
 			padding: 0.375rem 0.5rem;
 		}
@@ -405,6 +542,18 @@
 		.no-selected .item-row,
 		.no-selected .add-row {
 			grid-template-columns: 1fr 1fr 2rem;
+		}
+
+		.reorderable .header-row,
+		.reorderable .item-row,
+		.reorderable .add-row {
+			grid-template-columns: 1rem 1.5rem 1fr 1fr 2rem;
+		}
+
+		.reorderable.no-selected .header-row,
+		.reorderable.no-selected .item-row,
+		.reorderable.no-selected .add-row {
+			grid-template-columns: 1rem 1fr 1fr 2rem;
 		}
 
 		.item-input {
