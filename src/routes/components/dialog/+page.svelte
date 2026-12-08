@@ -367,7 +367,7 @@
 			<Select label="Country" options={countryOptions} bind:value={scrollCountry} allowSearch />
 			<DatePicker label="Start date" bind:value={scrollDate} />
 			<div class="scroll-popup-row">
-				<Tooltip text="Tooltips are position: fixed and were never clipped" location="right">
+				<Tooltip text="Tooltips render in the top layer, above the dialog" location="right">
 					<Button variant="secondary">Hover for tooltip</Button>
 				</Tooltip>
 				<Popover label="Popover" position="bottom">

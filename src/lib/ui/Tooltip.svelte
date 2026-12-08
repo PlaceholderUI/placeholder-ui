@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { fade } from 'svelte/transition';
-	import { findFixedContainingBlock } from '#lib/util/Floating.js';
+	import { findFixedContainingBlock, supportsPopover, topLayer } from '#lib/util/Floating.js';
 
 	export type TooltipLocation =
 		| 'top'
@@ -341,9 +341,12 @@
 		const tooltip = tooltipElement;
 		const reference = referenceElement;
 
-		// Resolved once per open rather than per reposition — walking the ancestor
-		// chain with getComputedStyle is too costly to repeat on every scroll frame.
-		fixedContainer = findFixedContainingBlock(tooltip);
+		// The tooltip is promoted to the top layer (use:topLayer), where left/top
+		// always resolve against the viewport — inside a modal Dialog included.
+		// Only the no-Popover-API fallback has to correct for a transformed
+		// ancestor. Resolved once per open rather than per reposition: walking the
+		// ancestor chain with getComputedStyle is too costly for every scroll frame.
+		fixedContainer = supportsPopover() ? null : findFixedContainingBlock(tooltip);
 
 		// Reads location/offsetDistance/showArrow, so this effect re-runs when they
 		// change. maxWidth is covered by the observer below: it resizes the box.
@@ -428,6 +431,7 @@
 			style="{tooltipStyle} max-width: {maxWidth};"
 			data-placement={actualPlacement}
 			role="tooltip"
+			use:topLayer
 			transition:fade={{ duration: 150 }}
 		>
 			<div class="tooltip-v2-content">
