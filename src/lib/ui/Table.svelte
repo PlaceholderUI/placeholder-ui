@@ -29,6 +29,19 @@
 		resizable?: boolean;
 		/** Narrowest a resize can make the column, in px (default 48) */
 		minWidth?: number;
+		/** Snippet rendered as the header content in place of `label`. `label` still names the
+		 * column for assistive technology (sort button, resize handle). On a sortable column the
+		 * header sits inside the sort button, so it must not contain interactive elements. */
+		header?: Snippet<[Column<T>]>;
+	}
+
+	export interface ColumnGroup {
+		/** Text shown in the group header cell; empty for a blank spacer cell */
+		label: string;
+		/** Number of data columns (from `columns`) the group spans */
+		span: number;
+		/** Horizontal alignment of the label (default center) */
+		align?: 'left' | 'center' | 'right';
 	}
 
 	export interface TableProps<T = any> {
@@ -108,6 +121,22 @@
 		columnWidths?: Record<string, number>;
 		/** Callback once a drag, key press or reset settles a column's width */
 		oncolumnresize?: (key: string, width: number | null, widths: Record<string, number>) => void;
+		/** Extra CSS class(es) for a row, e.g. to style group, total or warning rows differently.
+		 * Return a falsy value for no extra class. Target it with `:global(.my-class)`. */
+		rowClass?: (row: T, index: number) => string | undefined | null | false;
+		/** Header groups rendered as a row above the column headers. Spans count data columns
+		 * only; the expand, checkbox and actions columns get blank cells. Columns not covered by
+		 * a group also get a blank cell. */
+		columnGroups?: ColumnGroup[];
+		/** Total number of rows on the server. Setting this switches pagination to server-side:
+		 * `rows` is taken as the current page as-is (not sliced), the page count comes from
+		 * `totalRows` and `pageSize`, and `onpagechange` is where to fetch the next page. */
+		totalRows?: number;
+		/** Callback when the search text changes. Use with `manualSearch` to search on a server. */
+		onsearch?: (query: string) => void;
+		/** Skip the built-in client-side search filter and render `rows` as given. Use with
+		 * `onsearch` when the server filters the rows. */
+		manualSearch?: boolean;
 	}
 
 	let {
@@ -142,7 +171,12 @@
 		manualSort = false,
 		resizable = false,
 		columnWidths = $bindable({}),
-		oncolumnresize = undefined
+		oncolumnresize = undefined,
+		rowClass = undefined,
+		columnGroups = undefined,
+		totalRows = undefined,
+		onsearch = undefined,
+		manualSearch = false
 	}: TableProps = $props();
 
 	const DEFAULT_MIN_WIDTH = 48;
@@ -408,7 +442,7 @@
 		let filtered = [...rows];
 
 		// Apply search filter
-		if (searchable && searchQuery) {
+		if (searchable && searchQuery && !manualSearch) {
 			filtered = filtered.filter((row) => {
 				return columns.some((column) => {
 					const value = getValue(row, column.key);
@@ -441,11 +475,12 @@
 		return filtered;
 	});
 
-	// Pagination — applied after search filtering and sorting
+	// Pagination — applied after search filtering and sorting, or done by the server when
+	// `totalRows` is given (then `rows` is already the current page)
 	const paginated = $derived(!!pageSize && pageSize > 0);
-	const totalPages = $derived(
-		paginated ? Math.max(1, Math.ceil(filteredRows.length / pageSize!)) : 1
-	);
+	const serverPaged = $derived(paginated && totalRows !== undefined);
+	const rowCount = $derived(serverPaged ? totalRows! : filteredRows.length);
+	const totalPages = $derived(paginated ? Math.max(1, Math.ceil(rowCount / pageSize!)) : 1);
 
 	// Clamp page when filtering or a rows update shrinks the page count
 	$effect(() => {
@@ -459,19 +494,28 @@
 		if (searchQuery !== _lastQuery) {
 			_lastQuery = searchQuery;
 			if (page !== 1) page = 1;
+			onsearch?.(searchQuery);
 		}
 	});
 
 	const pagedRows = $derived.by(() => {
-		if (!paginated) return filteredRows;
+		if (!paginated || serverPaged) return filteredRows;
 		const start = (page - 1) * pageSize!;
 		return filteredRows.slice(start, start + pageSize!);
 	});
 
 	const pageStart = $derived(paginated ? (page - 1) * pageSize! + 1 : 1);
 	const pageEnd = $derived(
-		paginated ? Math.min(page * pageSize!, filteredRows.length) : filteredRows.length
+		paginated
+			? Math.min(serverPaged ? pageStart - 1 + pagedRows.length : page * pageSize!, rowCount)
+			: filteredRows.length
 	);
+
+	function ariaSort(column: Column): 'ascending' | 'descending' | 'none' | undefined {
+		if (!column.sortable) return undefined;
+		if (sortKey !== column.key) return 'none';
+		return sortDirection === 'asc' ? 'ascending' : 'descending';
+	}
 
 	const getSortIcon = (column: Column) => {
 		if (!column.sortable) return '';
@@ -486,6 +530,23 @@
 	const totalColumns = $derived(
 		columns.length + (expandable ? 1 : 0) + (selectable && rowKey ? 1 : 0) + (buttons ? 1 : 0)
 	);
+
+	const leadingColumns = $derived((expandable ? 1 : 0) + (selectable && rowKey ? 1 : 0));
+
+	/** Groups clipped to the data columns, with a blank cell for any columns left uncovered. */
+	const groupCells = $derived.by(() => {
+		if (!columnGroups?.length) return [];
+		const cells: ColumnGroup[] = [];
+		let used = 0;
+		for (const group of columnGroups) {
+			const span = Math.min(Math.max(0, Math.floor(group.span)), columns.length - used);
+			if (span <= 0) continue;
+			cells.push({ ...group, span });
+			used += span;
+		}
+		if (used < columns.length) cells.push({ label: '', span: columns.length - used });
+		return cells;
+	});
 </script>
 
 <div class="table-container">
@@ -503,6 +564,29 @@
 	<div class="table-wrapper {notRounded ? '' : 'rounded'}">
 		<table class={tableClasses} class:resized style:min-width={tableMinWidth}>
 			<thead>
+				{#if groupCells.length > 0}
+					<tr class="group-row">
+						{#if leadingColumns > 0}
+							<td class="table-header group-header blank" colspan={leadingColumns}></td>
+						{/if}
+						{#each groupCells as group}
+							{#if group.label}
+								<th
+									class="table-header group-header {group.align || 'center'}"
+									colspan={group.span}
+									scope="colgroup"
+								>
+									{group.label}
+								</th>
+							{:else}
+								<td class="table-header group-header blank" colspan={group.span}></td>
+							{/if}
+						{/each}
+						{#if buttons}
+							<td class="table-header group-header blank"></td>
+						{/if}
+					</tr>
+				{/if}
 				<tr>
 					{#if expandable}
 						<th class="table-header expand-cell" style="width: 2.5rem"></th>
@@ -524,20 +608,42 @@
 							class="table-header {column.sortable ? 'sortable' : ''} {column.align || 'left'}"
 							class:resizable={canResize(column)}
 							style={headerWidth(column)}
-							onclick={() => handleSort(column)}
+							scope="col"
+							aria-sort={ariaSort(column)}
 						>
-							<div class="header-content">
-								<span>{column.label}</span>
-								{#if column.sortable}
-									<div class="sort-icon">
+							{#if column.sortable}
+								<!-- The resize handle sits outside this button, so the click that ends a
+								     drag never sorts the column. -->
+								<button
+									type="button"
+									class="header-content sort-button"
+									aria-label={column.header ? column.label : undefined}
+									onclick={() => handleSort(column)}
+								>
+									<span class="header-label">
+										{#if column.header}
+											{@render column.header(column)}
+										{:else}
+											{column.label}
+										{/if}
+									</span>
+									<span class="sort-icon" aria-hidden="true">
 										<Icon svg={getSortIcon(column)} size="0.875rem" />
-									</div>
-								{/if}
-							</div>
+									</span>
+								</button>
+							{:else}
+								<div class="header-content">
+									<span class="header-label">
+										{#if column.header}
+											{@render column.header(column)}
+										{:else}
+											{column.label}
+										{/if}
+									</span>
+								</div>
+							{/if}
 							{#if canResize(column)}
-								<!-- The click that ends a drag would otherwise sort the column. -->
-								<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-								<span class="column-resize" onclick={(event) => event.stopPropagation()}>
+								<span class="column-resize">
 									<ResizeHandle
 										panel={headerCells[index]}
 										size={columnWidths[column.key] ?? null}
@@ -559,7 +665,7 @@
 						</th>
 					{/each}
 					{#if buttons}
-						<th class="table-header center">Actions</th>
+						<th class="table-header center" scope="col">Actions</th>
 					{/if}
 				</tr>
 			</thead>
@@ -587,7 +693,8 @@
 								? 'clickable-row'
 								: '') +
 								(selectable && isRowSelected(row) ? ' selected' : '') +
-								(expanded ? ' expanded' : '')}
+								(expanded ? ' expanded' : '') +
+								(rowClass?.(row, index) ? ` ${rowClass(row, index)}` : '')}
 							class:row-even={index % 2 === 1}
 							onclick={(e) => handleRowClick(row, index, e)}
 							onmousedown={(e) => {
@@ -670,10 +777,10 @@
 		</table>
 	</div>
 
-	{#if paginated && !loading && totalPages > 1}
+	{#if paginated && (!loading || serverPaged) && totalPages > 1}
 		<div class="table-pagination">
 			<span class="pagination-info">
-				Showing {pageStart}–{pageEnd} of {filteredRows.length}
+				Showing {pageStart}–{pageEnd} of {rowCount}
 			</span>
 			<Pagination bind:selectedPage={page} {totalPages} onPageChange={(p) => onpagechange?.(p)} />
 		</div>
@@ -723,6 +830,49 @@
 	.table-header.sortable {
 		cursor: pointer;
 		transition: background-color 0.2s;
+	}
+
+	/* The sort control fills its cell and looks like the plain header text. */
+	.sort-button {
+		width: 100%;
+		padding: 0;
+		margin: 0;
+		border: none;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		text-align: inherit;
+		cursor: pointer;
+		border-radius: var(--ui-radius-sm);
+	}
+
+	.sort-button:focus-visible {
+		outline: 2px solid var(--ui-focus-color);
+		outline-offset: 2px;
+	}
+
+	.table-header.center .header-label {
+		flex: 1;
+		text-align: center;
+	}
+
+	.table-header.right .header-label {
+		flex: 1;
+		text-align: right;
+	}
+
+	.pui-table.resized .header-label {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.group-row .group-header {
+		border-bottom: 1px solid var(--border-color);
+	}
+
+	.group-row .group-header:not(.blank) + .group-header,
+	.group-row .group-header + .group-header:not(.blank) {
+		border-left: 1px solid var(--border-color);
 	}
 
 	.table-header.sortable:hover {

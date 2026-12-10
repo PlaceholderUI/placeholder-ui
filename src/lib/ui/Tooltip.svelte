@@ -1,3 +1,46 @@
+<script lang="ts" module>
+	/**
+	 * Shared across every Tooltip so moving between triggers feels like one tooltip: once any
+	 * tooltip has been on screen, another opened within this window skips its `delay`.
+	 */
+	const WARM_WINDOW_MS = 400;
+	/** Tooltips currently on screen. */
+	let openCount = 0;
+	/** `performance.now()` when the last tooltip closed. */
+	let lastClosedAt = -Infinity;
+
+	function isWarm(): boolean {
+		return openCount > 0 || performance.now() - lastClosedAt < WARM_WINDOW_MS;
+	}
+
+	/** Hold a touch this long on an interactive control to show its tooltip. */
+	const LONG_PRESS_MS = 500;
+	/** A touch that moves further than this (px) is a scroll or drag, not a press. */
+	const MOVE_TOLERANCE = 8;
+	/** A tooltip opened by touch hides itself after this long. */
+	const TOUCH_HIDE_MS = 4000;
+	/** Focus this soon after a touch is the tap's own focus, not keyboard navigation. */
+	const TOUCH_FOCUS_MS = 800;
+
+	/** Controls a tap activates; on these a touch has to be a long-press to show the tooltip. */
+	const INTERACTIVE =
+		'a[href], button, input, select, textarea, label, summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="radio"], [role="tab"], [role="slider"], [role="menuitem"], [role="option"]';
+	/** Elements that can carry the tooltip's `aria-describedby`. */
+	const DESCRIBABLE =
+		'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]:not([contenteditable="false"])';
+
+	function addToken(el: Element, attr: string, token: string) {
+		const tokens = (el.getAttribute(attr) ?? '').split(/\s+/).filter(Boolean);
+		if (!tokens.includes(token)) el.setAttribute(attr, [...tokens, token].join(' '));
+	}
+
+	function removeToken(el: Element, attr: string, token: string) {
+		const tokens = (el.getAttribute(attr) ?? '').split(/\s+/).filter((t) => t && t !== token);
+		if (tokens.length) el.setAttribute(attr, tokens.join(' '));
+		else el.removeAttribute(attr);
+	}
+</script>
+
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { fade } from 'svelte/transition';
@@ -36,7 +79,10 @@
 		offsetDistance?: number;
 		/** Show arrow pointing to target */
 		showArrow?: boolean;
-		/** Delay before showing tooltip (ms) */
+		/**
+		 * Delay before showing on hover (ms). Skipped when another tooltip was open within the
+		 * last 400ms, so moving along a row of tooltips doesn't wait on each one.
+		 */
 		delay?: number;
 		/** Callback when tooltip opens/closes */
 		onOpen?: (open: boolean) => void;
@@ -57,6 +103,13 @@
 		onOpen,
 		disabled = false
 	}: TooltipProps = $props();
+
+	const uid = $props.id();
+	/** The floating tooltip's id. */
+	const tooltipId = `${uid}-tooltip`;
+	/** Text and HTML content is mirrored in a hidden element that is always in the DOM, so
+	 *  screen readers get the description on focus without waiting for the tooltip to render. */
+	const descriptionId = `${uid}-description`;
 
 	/** Half the arrow's base and its full height — the triangle is 2x wide, 1x tall. */
 	const ARROW_SIZE = 6;
@@ -93,12 +146,23 @@
 	const hasContent = $derived(!!(text || html || tooltipContent));
 	const visible = $derived(open && hasContent && !disabled);
 
+	/** True while the open tooltip was opened by touch (it hides on outside tap / timeout). */
+	let touchOpen = $state(false);
+	let longPressTimer: number | null = null;
+	let touchHideTimer: number | null = null;
+	let touchStart: { x: number; y: number } | null = null;
+	let lastTouchAt = -Infinity;
+	/** Whether this tooltip is counted in the shared `openCount`. */
+	let counted = false;
+	/** Set once a long-press has shown the tooltip, so the press doesn't also activate the control. */
+	let suppressClick = false;
+
 	function handleMouseEnter() {
 		if (disabled || !hasContent) return;
 
 		cancelPending();
 
-		if (delay > 0) {
+		if (delay > 0 && !isWarm()) {
 			timeoutId = window.setTimeout(() => {
 				timeoutId = null;
 				showTooltip();
@@ -118,11 +182,121 @@
 			clearTimeout(timeoutId);
 			timeoutId = null;
 		}
+		clearLongPress();
+	}
+
+	function clearLongPress() {
+		if (longPressTimer !== null) {
+			clearTimeout(longPressTimer);
+			longPressTimer = null;
+		}
+		touchStart = null;
+	}
+
+	// Hover uses pointer events so a tap's emulated mouseenter/mouseleave are ignored; touch
+	// and pen are handled by handlePointerDown instead.
+	function handlePointerEnter(event: PointerEvent) {
+		if (event.pointerType === 'mouse') handleMouseEnter();
+	}
+
+	function handlePointerLeave(event: PointerEvent) {
+		if (event.pointerType === 'mouse') handleMouseLeave();
+	}
+
+	function handleFocusIn() {
+		// Tapping a control focuses it on some platforms; that isn't keyboard navigation and
+		// must not show the tooltip, or every tap on a button would.
+		if (performance.now() - lastTouchAt < TOUCH_FOCUS_MS) return;
+		handleMouseEnter();
+	}
+
+	function handleFocusOut() {
+		if (touchOpen) return;
+		handleMouseLeave();
+	}
+
+	/**
+	 * Touch and pen: a tap on an interactive control (button, link, input, ...) still activates
+	 * it, so on those the tooltip needs a long-press (500ms), and the click that ends the press
+	 * is swallowed. Anywhere else — an icon, label text, a disabled control — a tap toggles the
+	 * tooltip. A touch-opened tooltip hides on the next tap outside the trigger or after 4s.
+	 */
+	function handlePointerDown(event: PointerEvent) {
+		if (event.pointerType === 'mouse') return;
+		lastTouchAt = performance.now();
+		suppressClick = false;
+		if (disabled || !hasContent) return;
+
+		const target = event.target as Element | null;
+		const control = target?.closest(INTERACTIVE);
+		const activates =
+			!!control && referenceElement?.contains(control) && !control.matches(':disabled');
+
+		if (!activates) {
+			if (open) {
+				cancelPending();
+				hideTooltip();
+			} else {
+				showFromTouch();
+			}
+			return;
+		}
+
+		clearLongPress();
+		touchStart = { x: event.clientX, y: event.clientY };
+		longPressTimer = window.setTimeout(() => {
+			longPressTimer = null;
+			touchStart = null;
+			suppressClick = true;
+			showFromTouch();
+		}, LONG_PRESS_MS);
+	}
+
+	function handlePointerMove(event: PointerEvent) {
+		if (!touchStart) return;
+		const dx = event.clientX - touchStart.x;
+		const dy = event.clientY - touchStart.y;
+		if (dx * dx + dy * dy > MOVE_TOLERANCE * MOVE_TOLERANCE) clearLongPress();
+	}
+
+	function handleClickCapture(event: MouseEvent) {
+		if (!suppressClick) return;
+		suppressClick = false;
+		event.preventDefault();
+		event.stopPropagation();
+	}
+
+	function handleContextMenu(event: MouseEvent) {
+		// A long-press also raises the platform's context menu / callout.
+		if (performance.now() - lastTouchAt < LONG_PRESS_MS * 3 && (touchOpen || longPressTimer)) {
+			event.preventDefault();
+		}
+	}
+
+	function releaseCount() {
+		if (!counted) return;
+		counted = false;
+		openCount--;
+		lastClosedAt = performance.now();
+	}
+
+	function showFromTouch() {
+		cancelPending();
+		showTooltip();
+		touchOpen = true;
+		if (touchHideTimer !== null) clearTimeout(touchHideTimer);
+		touchHideTimer = window.setTimeout(() => {
+			touchHideTimer = null;
+			hideTooltip();
+		}, TOUCH_HIDE_MS);
 	}
 
 	function showTooltip() {
 		if (open) return;
 
+		// Plain flag, not `open`: the teardown effect below must not track state.
+		counted = true;
+		openCount++;
 		// The floating element is remounted on every open, so it starts unmeasured.
 		// Keeping it hidden until the positioning effect has run stops the fade-in
 		// from playing at the coordinates left over from the previous open.
@@ -134,6 +308,12 @@
 	function hideTooltip() {
 		if (!open) return;
 
+		releaseCount();
+		touchOpen = false;
+		if (touchHideTimer !== null) {
+			clearTimeout(touchHideTimer);
+			touchHideTimer = null;
+		}
 		open = false;
 		onOpen?.(false);
 	}
@@ -401,9 +581,54 @@
 		}
 	});
 
-	// Drop a pending delay timer if the component is destroyed mid-hover.
+	// A touch-opened tooltip closes on the next tap outside its trigger.
 	$effect(() => {
-		return () => cancelPending();
+		if (!touchOpen) return;
+
+		const onPointerDown = (event: PointerEvent) => {
+			if (referenceElement?.contains(event.target as Node)) return;
+			hideTooltip();
+		};
+
+		document.addEventListener('pointerdown', onPointerDown, true);
+		return () => document.removeEventListener('pointerdown', onPointerDown, true);
+	});
+
+	// Point the trigger's focusable element at the description, so screen readers announce the
+	// tooltip with the control. Re-applied if the trigger's content changes; tokens already in
+	// aria-describedby are kept.
+	$effect(() => {
+		const reference = referenceElement;
+		if (!reference || disabled || !hasContent) return;
+
+		const id = text || html ? descriptionId : tooltipId;
+		let target: Element | null = null;
+
+		const apply = () => {
+			const next = reference.querySelector(DESCRIBABLE);
+			if (next === target) return;
+			if (target) removeToken(target, 'aria-describedby', id);
+			target = next;
+			if (target) addToken(target, 'aria-describedby', id);
+		};
+
+		apply();
+		const observer = new MutationObserver(apply);
+		observer.observe(reference, { childList: true, subtree: true });
+
+		return () => {
+			observer.disconnect();
+			if (target) removeToken(target, 'aria-describedby', id);
+		};
+	});
+
+	// Drop pending timers, and release the shared open count, if destroyed while showing.
+	$effect(() => {
+		return () => {
+			cancelPending();
+			if (touchHideTimer !== null) clearTimeout(touchHideTimer);
+			releaseCount();
+		};
 	});
 </script>
 
@@ -414,13 +639,25 @@
 	<div
 		bind:this={referenceElement}
 		class="tooltip-v2-trigger"
-		onmouseenter={handleMouseEnter}
-		onmouseleave={handleMouseLeave}
-		onfocusin={handleMouseEnter}
-		onfocusout={handleMouseLeave}
+		onpointerenter={handlePointerEnter}
+		onpointerleave={handlePointerLeave}
+		onpointerdown={handlePointerDown}
+		onpointermove={handlePointerMove}
+		onpointerup={clearLongPress}
+		onpointercancel={clearLongPress}
+		onclickcapture={handleClickCapture}
+		oncontextmenu={handleContextMenu}
+		onfocusin={handleFocusIn}
+		onfocusout={handleFocusOut}
 	>
 		{@render children()}
 	</div>
+
+	{#if hasContent && !disabled && (text || html)}
+		<div id={descriptionId} hidden>
+			{#if text}{text}{:else if html}{@html html}{/if}
+		</div>
+	{/if}
 
 	<!-- Floating Tooltip -->
 	{#if visible}
@@ -430,6 +667,7 @@
 			class:is-positioned={positioned}
 			style="{tooltipStyle} max-width: {maxWidth};"
 			data-placement={actualPlacement}
+			id={tooltipId}
 			role="tooltip"
 			use:topLayer
 			transition:fade={{ duration: 150 }}

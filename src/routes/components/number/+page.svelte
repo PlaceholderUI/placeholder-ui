@@ -8,6 +8,9 @@
 	let requiredValue: number | undefined = undefined;
 	let disabledValue: number | undefined = 123;
 	let errorValue: number | undefined = undefined;
+	let feeValue: number | undefined = 14580.456;
+	let rateValue: number | undefined = 0.125;
+	let neverValue: number | undefined = 150;
 </script>
 
 <div class="page-header">
@@ -50,6 +53,7 @@
 				bind:value={requiredValue}
 			/>
 			<Number label="Disabled" disabled bind:value={disabledValue} />
+			<Number label="Read-only" readonly value={42} />
 			<Number
 				label="With error"
 				showError
@@ -57,6 +61,41 @@
 				placeholder="Error state"
 				bind:value={errorValue}
 			/>
+		</div>
+	</Paper>
+
+	<Paper title="Formatting">
+		<div class="form-grid">
+			<div>
+				<Number
+					label="Fee (AUD, whole dollars shown)"
+					locale="en-AU"
+					format={{ style: 'currency', currency: 'AUD', maximumFractionDigits: 0 }}
+					min={0}
+					bind:value={feeValue}
+				/>
+				<p>Value (unrounded): {feeValue ?? 'undefined'}</p>
+			</div>
+			<div>
+				<Number
+					label="Rate"
+					format={{ style: 'percent', maximumFractionDigits: 2 }}
+					step={0.005}
+					bind:value={rateValue}
+				/>
+				<p>Value: {rateValue ?? 'undefined'}</p>
+			</div>
+			<div>
+				<Number
+					label="Not clamped (0-100)"
+					min={0}
+					max={100}
+					clamp="never"
+					format={{ maximumFractionDigits: 2 }}
+					bind:value={neverValue}
+				/>
+				<p>Value is kept and reported: {neverValue ?? 'undefined'}</p>
+			</div>
 		</div>
 	</Paper>
 

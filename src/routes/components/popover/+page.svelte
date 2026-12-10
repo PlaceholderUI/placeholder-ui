@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Paper from '#lib/display/Paper.svelte';
 	import Popover from '#lib/ui/Popover.svelte';
+	import ContextMenu, { type ContextMenuItem } from '#lib/ui/ContextMenu.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import ActionIcon from '#lib/ui/ActionIcon.svelte';
 	import Badge from '#lib/ui/Badge.svelte';
@@ -15,7 +16,12 @@
 		iconPlus,
 		iconHelp,
 		iconHamburger,
-		iconInfoCircle
+		iconInfoCircle,
+		iconCopy,
+		iconTrash,
+		iconFilePlus,
+		iconFolderPlus,
+		iconChevronDown
 	} from '#lib/icon/index.js';
 
 	// Demo data
@@ -34,6 +40,38 @@
 	function clearLog() {
 		actionLog = [];
 	}
+
+	// Menu button: a ContextMenu anchored to the app's own Button
+	let menuOpen = $state(false);
+	let menuButton = $state<HTMLButtonElement | HTMLAnchorElement | undefined>(undefined);
+	let anchorPopoverOpen = $state(false);
+
+	const anchoredMenuItems: ContextMenuItem[] = [
+		{ label: 'Edit', icon: iconEdit, shortcut: 'F2', action: () => addToLog('Menu: Edit') },
+		{ label: 'Duplicate', icon: iconCopy, action: () => addToLog('Menu: Duplicate') },
+		{
+			label: 'New',
+			icon: iconPlus,
+			children: [
+				{ label: 'File', icon: iconFilePlus, action: () => addToLog('Menu: New file') },
+				{ label: 'Folder', icon: iconFolderPlus, action: () => addToLog('Menu: New folder') }
+			]
+		},
+		{
+			label: 'Download',
+			icon: iconDownload,
+			disabled: true,
+			disabledReason: 'Downloads are turned off for archived matters.'
+		},
+		{ separator: true },
+		{
+			label: 'Delete',
+			icon: iconTrash,
+			danger: true,
+			disabled: true,
+			disabledReason: 'Only the matter owner can delete it.'
+		}
+	];
 
 	// Sample data for demonstrations
 	const menuItems = [
@@ -523,6 +561,79 @@
 		</div>
 	</Paper>
 
+	<Paper title="Your Own Trigger (anchor)">
+		<div class="trigger-section">
+			<h4>Spread the trigger props onto any element</h4>
+			<p class="note">
+				The <code>anchor</code> snippet receives <code>aria-expanded</code>,
+				<code>aria-controls</code>, <code>aria-haspopup</code>, the click/keyboard handlers and an
+				attachment that registers the element. The popover adds no wrapping button. Focus moves into
+				the content on open; Escape closes it and returns focus to the trigger.
+			</p>
+			<div class="trigger-examples">
+				<Popover bind:show={anchorPopoverOpen} ariaLabel="Filters" cssWidth="16rem">
+					{#snippet anchor(props)}
+						<Button variant="secondary" rightSvg={iconChevronDown} {...props}>Filters</Button>
+					{/snippet}
+					<div class="custom-content">
+						<p><strong>Filters</strong></p>
+						<label><input type="checkbox" /> Active only</label><br />
+						<label><input type="checkbox" /> Starred</label>
+						<div style="margin-top: 0.5rem">
+							<Button
+								size="sm"
+								onclick={() => {
+									addToLog('Filters applied');
+									anchorPopoverOpen = false;
+								}}
+							>
+								Apply
+							</Button>
+						</div>
+					</div>
+				</Popover>
+
+				<Popover>
+					{#snippet anchor(props)}
+						<button type="button" class="custom-trigger" {...props}>Plain button trigger</button>
+					{/snippet}
+					<div class="custom-content">
+						<p>Opened from a plain <code>&lt;button&gt;</code>.</p>
+					</div>
+				</Popover>
+			</div>
+		</div>
+	</Paper>
+
+	<Paper title="Menu Button (ContextMenu anchor)">
+		<div class="trigger-section">
+			<h4>A ContextMenu anchored to a button</h4>
+			<p class="note">
+				Pass the button as <code>anchor</code>: the menu is placed against it, keeps its
+				<code>aria-expanded</code> in sync and returns focus to it. Disabled items stay reachable
+				with the arrow keys and show why they are disabled. <code>searchable</code> adds a filter field
+				that also finds nested items (try "fold").
+			</p>
+			<div class="trigger-examples">
+				<Button
+					variant="secondary"
+					rightSvg={iconChevronDown}
+					bind:element={menuButton}
+					onclick={() => (menuOpen = !menuOpen)}
+				>
+					Actions
+				</Button>
+				<ContextMenu
+					bind:open={menuOpen}
+					anchor={menuButton}
+					items={anchoredMenuItems}
+					searchable
+					searchPlaceholder="Search actions…"
+				/>
+			</div>
+		</div>
+	</Paper>
+
 	<Paper title="Activity Log">
 		<div class="log-section">
 			<div class="log-header">
@@ -555,6 +666,14 @@
 				<li><strong>Custom content:</strong> Support for any HTML content via snippets</li>
 				<li>
 					<strong>Custom triggers:</strong> Use any element as trigger via button snippet
+				</li>
+				<li>
+					<strong>Own trigger:</strong> The <code>anchor</code> snippet passes ARIA state, handlers and
+					a ref attachment to spread onto your own element
+				</li>
+				<li>
+					<strong>Keyboard:</strong> Escape closes and returns focus to the trigger; ArrowDown on the
+					trigger opens it; Tab out of the content closes it
 				</li>
 				<li><strong>Arrow indicators:</strong> Visual arrow pointing to trigger element</li>
 				<li>

@@ -5,6 +5,7 @@
 	import type { NotifyModel } from '#lib/models/NotifyModel.js';
 	import { MessageTypes } from '#lib/models/NotifyModel.js';
 	import { iconSearch, iconUser, iconUserGroup } from '#lib/icon/index.js';
+	import type { ComboBoxItemState } from '#lib/form/comboBoxCore.svelte.js';
 
 	// Sample data for different examples
 	const countries: ComboBoxItem[] = [
@@ -211,7 +212,38 @@
 			});
 		});
 	}
+
+	// Custom search fields, row rendering and add rules
+	const people: ComboBoxItem[] = [
+		{ label: 'Alex Chen', value: 'alex.chen@example.com', description: 'Partner · Sydney' },
+		{
+			label: 'Alex Morgan',
+			value: 'alex.morgan@example.com',
+			description: 'Associate · Melbourne'
+		},
+		{
+			label: 'Priya Natarajan',
+			value: 'priya.n@example.com',
+			description: 'Senior Associate · Perth'
+		},
+		{ label: 'Sam Okafor', value: 'sam.okafor@example.com', description: 'Paralegal · Brisbane' },
+		{ label: 'Jordan Lee', value: 'jordan.lee@example.com', description: 'Partner · Canberra' }
+	];
+	let personValue = '';
+	let personLog: string[] = [];
+
+	/** Offer "add" for a new name even when someone already has it, but never for a known email. */
+	function canAddPerson(text: string, existing: ComboBoxItem | undefined) {
+		return !existing || existing.value.toLowerCase() !== text.toLowerCase();
+	}
 </script>
+
+{#snippet personRow(item: ComboBoxItem, row: ComboBoxItemState)}
+	<span class="person-row" class:active={row.active}>
+		<span class="person-name">{item.label}{row.selected ? ' ✓' : ''}</span>
+		<span class="person-meta">{item.value} · {item.description}</span>
+	</span>
+{/snippet}
 
 <div class="page-header">
 	<h1>Autocomplete</h1>
@@ -416,6 +448,38 @@
 		</div>
 	</Paper>
 
+	<Paper title="Custom Search, Row Content and Add Rules">
+		<div class="form-grid">
+			<div class="autocomplete-section">
+				<Autocomplete
+					label="Person"
+					placeholder="Search by name, email, role or city..."
+					bind:value={personValue}
+					options={people}
+					searchFields={['value', 'description']}
+					item={personRow}
+					allowAdd
+					canAdd={canAddPerson}
+					addItemLabel={(v) => `Add new person "${v}"`}
+					onItemAdded={(v) => (personLog = [...personLog, v])}
+				/>
+			</div>
+			<div class="autocomplete-info">
+				<p>Current value: "{personValue}"</p>
+				{#each personLog as entry, i (i)}
+					<p class="log-entry">Added: {entry}</p>
+				{/each}
+				<p class="note">
+					<code>searchFields</code> also matches the email (<code>value</code>) and the
+					<code>description</code> — try "perth" or "okafor@". The <code>item</code> snippet renders
+					each row. <code>canAdd</code> still offers "add" for a name someone already has (try "Alex
+					Chen"), but not for an email that exists. For full control pass a <code>filter</code> function
+					instead.
+				</p>
+			</div>
+		</div>
+	</Paper>
+
 	<Paper title="Async Search">
 		<div class="form-grid">
 			<div class="autocomplete-section">
@@ -529,6 +593,26 @@
 </div>
 
 <style>
+	.person-row {
+		display: flex;
+		flex-direction: column;
+		gap: 0.125rem;
+		min-width: 0;
+	}
+
+	.person-name {
+		font-weight: 600;
+	}
+
+	.person-meta {
+		font-size: 0.8125rem;
+		color: var(--text-muted);
+	}
+
+	.person-row.active .person-meta {
+		color: inherit;
+	}
+
 	.page-header {
 		margin-bottom: 2rem;
 	}

@@ -25,6 +25,8 @@
 	let confirmDialog = false;
 	let formDialog = false;
 	let fullScreenDialog = false;
+	let smallDialog = false;
+	let customWidthDialog = false;
 	let customDialog = false;
 	let noPaperDialog = false;
 	let infoDialog = false;
@@ -118,9 +120,13 @@
 		<div class="size-section">
 			<h4>Different Sizes</h4>
 			<div class="size-grid">
+				<Button onclick={() => (smallDialog = true)}>Small</Button>
 				<Button onclick={() => (basicDialog = true)}>Medium (default)</Button>
 				<Button onclick={() => (customDialog = true)}>Large</Button>
 				<Button variant="secondary" onclick={() => (fullScreenDialog = true)}>Full Screen</Button>
+				<Button variant="secondary" onclick={() => (customWidthDialog = true)}>
+					Custom width (36rem)
+				</Button>
 			</div>
 		</div>
 	</Paper>
@@ -435,6 +441,25 @@
 	{#snippet footer()}
 		<Button variant="secondary" onclick={() => (customDialog = false)}>Cancel</Button>
 		<Button variant="tertiary" onclick={handleDownload}>Download Now</Button>
+	{/snippet}
+</Dialog>
+
+<!-- Small Dialog -->
+<Dialog bind:show={smallDialog} title="Small Dialog" size="sm">
+	<p>The <code>sm</code> preset is 24rem wide, for short confirmations and single fields.</p>
+	{#snippet footer()}
+		<Button variant="secondary" onclick={() => (smallDialog = false)}>Close</Button>
+	{/snippet}
+</Dialog>
+
+<!-- Custom Width Dialog -->
+<Dialog bind:show={customWidthDialog} title="Custom Width" width="36rem">
+	<p>
+		<code>width</code> takes any CSS width and overrides the size preset. It is still capped to the viewport,
+		so the dialog fits on small screens.
+	</p>
+	{#snippet footer()}
+		<Button variant="secondary" onclick={() => (customWidthDialog = false)}>Close</Button>
 	{/snippet}
 </Dialog>
 

@@ -1,4 +1,7 @@
 <script lang="ts" module>
+	import type { AutoScrollOptions } from '#lib/util/DragDrop.js';
+	import type { SortableTag } from './Sortable.svelte';
+
 	export interface MultiSortableProps<T> {
 		/** Items in this list — bindable so reorders and transfers write back */
 		items: T[];
@@ -23,13 +26,24 @@
 		placeholder?: import('svelte').Snippet;
 		/** Fires when this list changes (reorder, item received, or item removed by transfer out) */
 		onChange?: (items: T[]) => void;
+		/** Additional CSS classes on the container */
 		class?: string;
+		/** Container element. `ul`/`ol` render items as `li`; `tbody` renders them as `tr`, so the
+		 * list can sit inside a `<table>` (the `children` snippet then renders the row's cells, and
+		 * `placeholder` is wrapped in a full-width row). */
+		as?: SortableTag;
+		/** Scroll the nearest scrollable container (or the page) while dragging near its edge.
+		 * Default true; pass `{ edge, maxSpeed }` (px) to tune it. */
+		autoScroll?: boolean | AutoScrollOptions;
+		/** Columns the placeholder row spans when `as="tbody"` (default 1) */
+		placeholderColspan?: number;
 	}
 </script>
 
 <script lang="ts" generics="T">
 	import { flip } from 'svelte/animate';
 	import { draggable, droppable, type DragContext } from '#lib/util/DragDrop.js';
+	import { sortableItemTag } from './Sortable.svelte';
 
 	let {
 		items = $bindable(),
@@ -43,8 +57,13 @@
 		canReceive,
 		placeholder,
 		onChange,
-		class: classes = ''
+		class: classes = '',
+		as = 'div',
+		autoScroll = true,
+		placeholderColspan = 1
 	}: MultiSortableProps<T> = $props();
+
+	const itemTag = $derived(sortableItemTag(as));
 
 	const SORTABLE_ID = Math.random().toString(36).slice(2);
 	const TYPE = $derived(`pui-multisortable:${group}`);
@@ -148,10 +167,13 @@
 	}
 </script>
 
-<div
+<svelte:element
+	this={as}
 	bind:this={container}
 	class="pui-msortable {direction} {classes}"
 	class:is-empty={items.length === 0}
+	class:is-list={as === 'ul' || as === 'ol'}
+	class:is-table={as === 'tbody'}
 	use:droppable={{
 		accepts: TYPE,
 		canDrop: (ctx) => accepts(ctx as DragContext<MultiSortablePayload>),
@@ -163,7 +185,8 @@
 	}}
 >
 	{#each items as item, i (getKey(item, i))}
-		<div
+		<svelte:element
+			this={itemTag}
 			class="pui-msortable-item"
 			class:is-dragging={draggingIndex === i}
 			class:drop-before={dropIndex === i && dropPosition === 'before' && draggingIndex !== i}
@@ -180,6 +203,7 @@
 				source: SORTABLE_ID,
 				disabled,
 				handle,
+				autoScroll,
 				onDragStart: () => {
 					draggingIndex = i;
 				},
@@ -190,13 +214,23 @@
 			}}
 		>
 			{@render children(item, i, draggingIndex === i)}
-		</div>
+		</svelte:element>
 	{/each}
 
 	{#if items.length === 0 && placeholder}
-		<div class="pui-msortable-placeholder">{@render placeholder()}</div>
+		{#if as === 'tbody'}
+			<tr class="pui-msortable-placeholder-row">
+				<td colspan={placeholderColspan}>
+					<div class="pui-msortable-placeholder">{@render placeholder()}</div>
+				</td>
+			</tr>
+		{:else if as === 'ul' || as === 'ol'}
+			<li class="pui-msortable-placeholder">{@render placeholder()}</li>
+		{:else}
+			<div class="pui-msortable-placeholder">{@render placeholder()}</div>
+		{/if}
 	{/if}
-</div>
+</svelte:element>
 
 <style>
 	.pui-msortable {
@@ -273,6 +307,41 @@
 
 	.pui-msortable-item.drop-after::after {
 		opacity: 1;
+	}
+
+	.pui-msortable.is-list {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	/* Inside a table the rows keep table layout; flex would break the columns. */
+	.pui-msortable.is-table {
+		display: table-row-group;
+	}
+
+	.pui-msortable.is-table > .pui-msortable-item {
+		position: static;
+	}
+
+	/* Table rows can't position a pseudo-element line, so the marker is drawn on the cells. */
+	.pui-msortable.is-table > .pui-msortable-item::before,
+	.pui-msortable.is-table > .pui-msortable-item::after {
+		display: none;
+	}
+
+	.pui-msortable.is-table > .pui-msortable-item.drop-before > :global(td),
+	.pui-msortable.is-table > .pui-msortable-item.drop-before > :global(th) {
+		box-shadow: inset 0 2px 0 var(--ui-tertiary);
+	}
+
+	.pui-msortable.is-table > .pui-msortable-item.drop-after > :global(td),
+	.pui-msortable.is-table > .pui-msortable-item.drop-after > :global(th) {
+		box-shadow: inset 0 -2px 0 var(--ui-tertiary);
+	}
+
+	.pui-msortable-placeholder-row > td {
+		height: 2.5rem;
 	}
 
 	.pui-msortable-placeholder {

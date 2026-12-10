@@ -160,6 +160,15 @@
 				or set <code>animation={'{0}'}</code> to disable. Requires a stable <code>getKey</code>.
 			</li>
 			<li>
+				<code>as="tbody"</code> renders the lists as table rows (one <code>tbody</code> per list
+				inside the same <code>table</code>), <code>as="ul"</code>/<code>"ol"</code> as list items.
+				With <code>tbody</code>, set <code>placeholderColspan</code> so the empty-list row spans the table.
+			</li>
+			<li>
+				Dragging near the edge of a scrolling container (or the page) scrolls it; turn it off with
+				<code>autoScroll={'{false}'}</code>.
+			</li>
+			<li>
 				For single-list reordering only, use <code>Sortable</code> instead.
 			</li>
 		</ul>

@@ -5,6 +5,7 @@
 	import ActionIcon from '#lib/ui/ActionIcon.svelte';
 	import Badge from '#lib/ui/Badge.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
+	import Icon from '#lib/icon/Icon.svelte';
 	import {
 		iconUser,
 		iconEdit,
@@ -497,6 +498,43 @@
 		</div>
 	</Paper>
 
+	<Paper title="Shared Timing and Touch">
+		<div class="config-section">
+			<h4>Shared timing</h4>
+			<p>
+				Each button below has a 700ms delay. The first one waits; once a tooltip has been open,
+				moving to its neighbours within 400ms shows theirs straight away.
+			</p>
+			<div class="config-examples">
+				{#each ['Cut', 'Copy', 'Paste', 'Delete'] as action (action)}
+					<Tooltip text="{action} the selection" location="top" delay={700}>
+						<Button variant="secondary">{action}</Button>
+					</Tooltip>
+				{/each}
+			</div>
+
+			<h4>Touch</h4>
+			<p>
+				On touch screens, tap an icon or other non-interactive trigger to toggle its tooltip.
+				Interactive controls need a long-press (500ms), so a normal tap still activates them. A
+				touch-opened tooltip hides on the next tap outside, or after 4 seconds.
+			</p>
+			<div class="config-examples">
+				<Tooltip text="Tap me to toggle this tooltip" location="top">
+					<span style="display: inline-flex; padding: 0.25rem">
+						<Icon svg={iconInfoCircle} size="1.25rem" />
+					</span>
+				</Tooltip>
+				<Tooltip text="Long-press to read this; a tap runs the action" location="top">
+					<Button onclick={() => addToLog('Touch demo button clicked')}>Long-press me</Button>
+				</Tooltip>
+				<Tooltip text="Disabled because nothing is selected" location="top">
+					<Button disabled>Disabled (tap)</Button>
+				</Tooltip>
+			</div>
+		</div>
+	</Paper>
+
 	<Paper title="Interactive Demo">
 		<div class="interactive-section">
 			<h4>Tooltip Interactions</h4>
@@ -593,14 +631,23 @@
 				</li>
 				<li><strong>Fade animations:</strong> Smooth fade in/out transitions</li>
 				<li><strong>Hover interactions:</strong> Shows on hover, hides on mouse leave</li>
-				<li><strong>Configurable delay:</strong> Optional delay before showing tooltip</li>
+				<li>
+					<strong>Configurable delay:</strong> Optional delay before showing tooltip, skipped when another
+					tooltip was just open
+				</li>
+				<li>
+					<strong>Touch support:</strong> Tap to toggle, long-press on interactive controls
+				</li>
 				<li><strong>Dismiss handling:</strong> Automatic dismissal with escape key</li>
 				<li><strong>Max width control:</strong> Customizable maximum width for content</li>
 				<li><strong>Offset distance:</strong> Adjustable spacing from trigger element</li>
 				<li><strong>Disable option:</strong> Programmatically disable tooltip display</li>
 				<li><strong>Open callbacks:</strong> onOpen callback for state tracking</li>
 				<li><strong>Theme integration:</strong> Full light/dark mode support</li>
-				<li><strong>Accessibility:</strong> Proper ARIA roles and attributes</li>
+				<li>
+					<strong>Accessibility:</strong> <code>role="tooltip"</code>, and the trigger's focusable
+					element gets <code>aria-describedby</code> pointing at the tooltip text
+				</li>
 				<li>
 					<strong>Live re-anchoring:</strong> Re-measures on content resize, scroll and viewport changes
 				</li>

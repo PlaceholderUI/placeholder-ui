@@ -3,6 +3,7 @@
 	import type { ComboBoxGroup, ComboBoxItem } from '#lib/models/ComboBoxItem.js';
 	import Icon from '#lib/icon/Icon.svelte';
 	import check from '#lib/icon/check.svg?raw';
+	import type { ComboBoxItemSnippet } from './comboBoxCore.svelte.js';
 
 	interface Props {
 		filterString: string;
@@ -15,6 +16,8 @@
 		onSelection: (value: ComboBoxItem) => void;
 		htmlElement?: HTMLElement;
 		onkeydown?: (e: KeyboardEvent) => void;
+		/** Custom row content for each option (not used for the synthetic "add" row) */
+		item?: ComboBoxItemSnippet;
 	}
 
 	let {
@@ -27,7 +30,8 @@
 		loadingText = '',
 		onSelection,
 		htmlElement = $bindable(undefined),
-		onkeydown = undefined
+		onkeydown = undefined,
+		item = undefined
 	}: Props = $props();
 
 	let selectedIndex = $state(-1);
@@ -128,6 +132,13 @@
 							{#if option.component}
 								{@const Component = option.component}
 								<Component {option} {...option.componentProps} />
+							{:else if item && !option.isAddNew}
+								{@render item(option, {
+									selected: values.some((x) => x.value == option.value),
+									active: selectedIndex === globalIndex,
+									disabled: !!option.disabled,
+									filter: filterString
+								})}
 							{:else}
 								{#if values.filter((x) => x.value == option.value).length}
 									<Icon size="1rem" svg={check} />

@@ -15,6 +15,9 @@
 		type User
 	} from './sampleData.js';
 	import Checkbox from '#lib/form/Checkbox.svelte';
+	import Icon from '#lib/icon/Icon.svelte';
+	import { iconMail } from '#lib/icon/index.js';
+	import type { ColumnGroup } from '#lib/ui/Table.svelte';
 
 	// State for demo
 	let showSearchable = $state(true);
@@ -141,7 +144,65 @@
 		{ key: 'type', label: 'Type', width: '120px', cell: typeCell },
 		{ key: 'access', label: 'Access', align: 'center', width: '140px', cell: accessCell }
 	];
+
+	// Grouped headers, a rich header cell and per-row classes
+	const groupedColumns: Column<User>[] = [
+		{ key: 'name', label: 'Name', sortable: true },
+		{ key: 'email', label: 'Email', sortable: true, header: emailHeader },
+		{ key: 'role', label: 'Role', sortable: true },
+		{ key: 'department', label: 'Department', sortable: true },
+		{ key: 'joinDate', label: 'Joined', sortable: true, align: 'right' }
+	];
+	const userGroups: ColumnGroup[] = [
+		{ label: 'Person', span: 2 },
+		{ label: 'Organisation', span: 2 },
+		{ label: '', span: 1 }
+	];
+	const userRowClass = (row: User) =>
+		row.status === 'inactive' ? 'row-inactive' : row.status === 'pending' ? 'row-pending' : '';
+
+	// Server-side paging, sorting and search — the table only reports intent
+	const PAGE_SIZE = 10;
+	let pagedRows = $state<User[]>(manyUsers.slice(0, PAGE_SIZE));
+	let pagedTotal = $state(manyUsers.length);
+	let pagedPage = $state(1);
+	let pagedSortKey = $state<string | null>(null);
+	let pagedSortDirection = $state<'asc' | 'desc'>('asc');
+	let pagedQuery = '';
+	let pagedLoading = $state(false);
+	let pagedRequest = $state(`GET /api/users?page=1&size=${PAGE_SIZE}`);
+	let pagedTimer: ReturnType<typeof setTimeout>;
+
+	function fetchPage() {
+		const params = new URLSearchParams({ page: String(pagedPage), size: String(PAGE_SIZE) });
+		if (pagedSortKey) params.set('sort', `${pagedSortKey}:${pagedSortDirection}`);
+		if (pagedQuery) params.set('q', pagedQuery);
+		pagedRequest = `GET /api/users?${params}`;
+		pagedLoading = true;
+		clearTimeout(pagedTimer);
+		// Stand-in for a round trip — a real app would await fetch() here
+		pagedTimer = setTimeout(() => {
+			const needle = pagedQuery.toLowerCase();
+			let result = manyUsers.filter(
+				(u) => !needle || `${u.name} ${u.email} ${u.department}`.toLowerCase().includes(needle)
+			);
+			if (pagedSortKey) {
+				const key = pagedSortKey as keyof User;
+				result = [...result].sort((a, b) => {
+					const c = String(a[key]).localeCompare(String(b[key]), undefined, { numeric: true });
+					return pagedSortDirection === 'asc' ? c : -c;
+				});
+			}
+			pagedTotal = result.length;
+			pagedRows = result.slice((pagedPage - 1) * PAGE_SIZE, pagedPage * PAGE_SIZE);
+			pagedLoading = false;
+		}, 500);
+	}
 </script>
+
+{#snippet emailHeader()}
+	<span class="icon-header"><Icon svg={iconMail} size="0.875rem" /> Email</span>
+{/snippet}
 
 {#snippet statusCell({ value, row }: { value: any; row: ProjectRow; index: number })}
 	<Badge variant={row.statusVariant} size="sm">{value}</Badge>
@@ -395,6 +456,52 @@
 		/>
 	</Paper>
 
+	<Paper title="Keyboard Sorting, Column Groups and Row Classes">
+		<p class="demo-note">
+			Sortable headers are buttons: Tab to one and press Enter or Space. Each sortable header
+			carries <code>aria-sort</code>. The Email header uses a <code>header</code> snippet, the top
+			row comes from <code>columnGroups</code>, and inactive / pending users are styled with
+			<code>rowClass</code>.
+		</p>
+		<Table
+			columns={groupedColumns}
+			rows={sampleUsers}
+			columnGroups={userGroups}
+			rowClass={userRowClass}
+			rowKey="id"
+			selectable
+		/>
+	</Paper>
+
+	<Paper title="Server-side Paging, Sorting and Search">
+		<p class="demo-note">
+			<code>totalRows</code> switches pagination to the server: <code>rows</code> is the current
+			page only. <code>manualSort</code> and <code>manualSearch</code> hand sorting and search to the
+			server too.
+		</p>
+		<p class="demo-note"><code>{pagedRequest}</code></p>
+		<Table
+			columns={basicColumns}
+			rows={pagedRows}
+			loading={pagedLoading}
+			searchable
+			manualSearch
+			onsearch={(query) => {
+				pagedQuery = query;
+				pagedPage = 1;
+				fetchPage();
+			}}
+			pageSize={PAGE_SIZE}
+			totalRows={pagedTotal}
+			bind:page={pagedPage}
+			onpagechange={() => fetchPage()}
+			manualSort
+			bind:sortKey={pagedSortKey}
+			bind:sortDirection={pagedSortDirection}
+			onsort={() => fetchPage()}
+		/>
+	</Paper>
+
 	<Paper title="Empty Table">
 		<Table
 			columns={basicColumns}
@@ -410,6 +517,25 @@
 </div>
 
 <style>
+	.demo-note {
+		margin: 0 0 0.75rem;
+		color: var(--text-color);
+	}
+
+	.icon-header {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.375rem;
+	}
+
+	:global(.pui-table tr.row-inactive) {
+		opacity: 0.55;
+	}
+
+	:global(.pui-table tr.row-pending) {
+		font-style: italic;
+	}
+
 	h1 {
 		margin-bottom: 2rem;
 		color: var(--text-color);

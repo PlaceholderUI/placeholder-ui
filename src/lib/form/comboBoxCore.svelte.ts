@@ -25,6 +25,69 @@ export interface ComboBoxDataConfig {
 	getRetrieveLabelFunction: () => RetrieveLabelFunctionType | null;
 	/** Called after options are (re)applied so the host can re-run its active filter */
 	onOptionsChanged?: () => void;
+	/** Custom local filter, read reactively. Replaces the default label match when set. */
+	getFilter?: () => ComboBoxFilterFunction | null | undefined;
+	/** Extra item fields the default local filter matches besides `label`, read reactively */
+	getSearchFields?: () => string[] | null | undefined;
+}
+
+/**
+ * Decides whether an option matches the typed text in local filtering. `text` is the raw
+ * typed text (not lower-cased or trimmed).
+ */
+export type ComboBoxFilterFunction = (item: ComboBoxItem, text: string) => boolean;
+
+/** State passed to a custom `item` snippet for one option row. */
+export interface ComboBoxItemState {
+	/** The option is among the current value(s) (the default row shows a check mark) */
+	selected: boolean;
+	/** The option is highlighted for keyboard selection */
+	active: boolean;
+	/** The option can't be chosen */
+	disabled: boolean;
+	/** The text typed into the field */
+	filter: string;
+}
+
+/** Custom row content for an option, rendered inside the option button (no interactive content). */
+export type ComboBoxItemSnippet = import('svelte').Snippet<[ComboBoxItem, ComboBoxItemState]>;
+
+/** Reads a field from an item; dotted paths (e.g. `componentProps.email`) reach nested values. */
+function readField(item: ComboBoxItem, path: string): unknown {
+	let current: unknown = item;
+	for (const key of path.split('.')) {
+		if (current === null || current === undefined) return undefined;
+		current = (current as Record<string, unknown>)[key];
+	}
+	return current;
+}
+
+/**
+ * Whether an option matches the typed text. With `filter`, that decides alone. Otherwise the
+ * text is matched case-insensitively as a substring of `label` and of each `searchFields`
+ * entry (field names or dotted paths; arrays match on any element).
+ */
+export function itemMatches(
+	item: ComboBoxItem,
+	text: string,
+	filter?: ComboBoxFilterFunction | null,
+	searchFields?: string[] | null
+): boolean {
+	if (filter) return filter(item, text);
+	const needle = text.toLowerCase();
+	if (item.label.toLowerCase().includes(needle)) return true;
+	if (!searchFields?.length) return false;
+	return searchFields.some((field) => {
+		const value = readField(item, field);
+		const candidates = Array.isArray(value) ? value : [value];
+		return candidates.some(
+			(candidate) =>
+				candidate !== null &&
+				candidate !== undefined &&
+				typeof candidate !== 'object' &&
+				String(candidate).toLowerCase().includes(needle)
+		);
+	});
 }
 
 /** Config for single-value inputs (Select, Autocomplete). */
@@ -211,17 +274,21 @@ export abstract class ComboBoxDataCore<TConfig extends ComboBoxDataConfig> {
 		this.#searchController = undefined;
 	}
 
-	/** Case-insensitive local filter over already-loaded options. */
+	/**
+	 * Local filter over already-loaded options: case-insensitive on the label (and any
+	 * configured search fields), or the config's custom filter when one is set.
+	 */
 	filterLocal(filterValue: string) {
 		if (filterValue.length === 0) {
 			this.filteredGroups = this.allGroups;
 			return;
 		}
-		const needle = filterValue.toLowerCase();
+		const filter = this.config.getFilter?.();
+		const searchFields = this.config.getSearchFields?.();
 		this.filteredGroups = this.allGroups
 			.map((group) => ({
 				...group,
-				items: group.items.filter((item) => item.label.toLowerCase().includes(needle))
+				items: group.items.filter((item) => itemMatches(item, filterValue, filter, searchFields))
 			}))
 			.filter((group) => group.items.length > 0);
 	}

@@ -108,6 +108,23 @@
 		</div>
 	</Paper>
 
+	<Paper title="Read-only and attributes">
+		<div class="form-grid">
+			<Textbox label="Read-only" readonly value="Focusable and selectable, not editable" />
+			<Textbox
+				label="Postcode"
+				placeholder="4 digits"
+				inputmode="numeric"
+				maxlength={4}
+				pattern={'[0-9]{4}'}
+				aria-describedby="postcode-hint"
+				data-testid="postcode"
+			>
+				<small id="postcode-hint">Passed through: inputmode, maxlength, pattern, aria-*</small>
+			</Textbox>
+		</div>
+	</Paper>
+
 	<Paper title="No Label">
 		<div class="form-grid">
 			<Textbox placeholder="No label textbox" />

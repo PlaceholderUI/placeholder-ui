@@ -3,6 +3,9 @@
 	import Button from '#lib/ui/Button.svelte';
 	import { iconTrash } from '#lib/icon/index.js';
 	import { resolve } from '$app/paths';
+
+	let menuOpen = $state(false);
+	let menuButton: HTMLButtonElement | HTMLAnchorElement | undefined = $state(undefined);
 </script>
 
 <div class="page-header">
@@ -71,6 +74,31 @@
 		</div>
 	</Paper>
 
+	<Paper title="Attributes and element">
+		<p class="note">
+			Any other attribute (<code>aria-*</code>, <code>id</code>, <code>title</code>,
+			<code>data-*</code>) is passed to the rendered element, and <code>bind:element</code> exposes it
+			for anchoring a menu or popover.
+		</p>
+		<div class="flex gap-2 items-center">
+			<Button
+				variant="secondary"
+				bind:element={menuButton}
+				aria-haspopup="menu"
+				aria-expanded={menuOpen}
+				aria-controls="demo-menu"
+				title="Toggles aria-expanded"
+				data-testid="menu-trigger"
+				onclick={() => (menuOpen = !menuOpen)}
+			>
+				Menu trigger
+			</Button>
+			<span id="demo-menu" class="note">
+				aria-expanded = {menuOpen}; element = &lt;{menuButton?.tagName.toLowerCase()}&gt;
+			</span>
+		</div>
+	</Paper>
+
 	<Paper title="Button Sizes">
 		<div class="flex flex-col gap-4">
 			<div class="flex gap-2 items-center">
@@ -127,5 +155,10 @@
 
 	.items-center {
 		align-items: center;
+	}
+
+	.note {
+		color: var(--text-muted);
+		margin: 0 0 0.75rem 0;
 	}
 </style>

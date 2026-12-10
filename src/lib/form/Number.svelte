@@ -3,10 +3,15 @@
 	import FormGroup from '#lib/form/FormGroup.svelte';
 	import Loader from '#lib/ui/Loader.svelte';
 	import Icon from '#lib/icon/Icon.svelte';
+	import type { HTMLInputAttributes } from 'svelte/elements';
 
 	const autoName = `number-${crypto.randomUUID()}`;
 
-	export interface NumberProps {
+	/** When Number keeps the value within `min`/`max` */
+	export type NumberClamp = 'blur' | 'never';
+
+	/** Props specific to Number (the rest of `NumberProps` is passed through to the `<input>`) */
+	export interface NumberOwnProps {
 		/** HTML name attribute for the input (falls back to label, then auto-generated) */
 		name?: string;
 		/** Label text displayed above the input */
@@ -35,6 +40,8 @@
 		containerClass?: string;
 		/** Disable the input */
 		disabled?: boolean;
+		/** Show the value without allowing edits; unlike `disabled` it stays focusable and selectable */
+		readonly?: boolean;
 		/** Input value (bindable) */
 		value?: number;
 		/** Whether the input is currently focused */
@@ -55,6 +62,27 @@
 		max?: number;
 		/** Increment/decrement step value */
 		step?: number;
+		/**
+		 * Display format used while the field is not being edited, e.g.
+		 * `{ style: 'currency', currency: 'AUD', maximumFractionDigits: 0 }` shows `$14,580`.
+		 * Setting it renders a text input (`inputmode="decimal"`): on focus the raw, unrounded number
+		 * is shown for editing, `value` holds the parsed, unrounded number while typing, and the
+		 * field is reformatted on blur. ArrowUp/ArrowDown step by `step` (default 1).
+		 * Without it, a native number input is rendered.
+		 */
+		format?: Intl.NumberFormatOptions | ((value: number) => string);
+		/** Locale for `format` and the default `parse` (defaults to the browser locale) */
+		locale?: string;
+		/**
+		 * Turns typed text into a number (with `format`). Return `undefined` for empty or invalid text.
+		 * The default strips the locale's grouping separators, currency symbols and other text.
+		 */
+		parse?: (text: string) => number | undefined;
+		/**
+		 * `'blur'` (default) moves a value outside `min`/`max` to the nearest limit when the change is
+		 * committed (blur, Enter). `'never'` keeps the typed value and shows the error state instead.
+		 */
+		clamp?: NumberClamp;
 		/** Callback when Enter key is pressed */
 		onenter?: (value: number) => void;
 		/** Callback when value changes */
@@ -77,6 +105,15 @@
 		children?: Snippet;
 	}
 
+	/**
+	 * Number props. Any other attribute (`aria-*`, `data-*`, `inputmode`, ...) is passed through to
+	 * the `<input>`.
+	 */
+	export interface NumberProps
+		extends
+			NumberOwnProps,
+			Omit<HTMLInputAttributes, keyof NumberOwnProps | 'type' | `bind:${string}`> {}
+
 	let {
 		name,
 		label = '',
@@ -92,6 +129,7 @@
 		numberElement: numberElement = $bindable(undefined),
 		leftIconSvg = undefined,
 		disabled = false,
+		readonly = false,
 		value = $bindable(undefined),
 		isFocused = false,
 		showError = false,
@@ -102,6 +140,10 @@
 		min = undefined,
 		max = undefined,
 		step = undefined,
+		format = undefined,
+		locale = undefined,
+		parse = undefined,
+		clamp = 'blur',
 		onenter = undefined,
 		onchange = undefined,
 		oninput = undefined,
@@ -111,7 +153,8 @@
 		onfocus = undefined,
 		onblur = undefined,
 		right,
-		children
+		children,
+		...rest
 	}: NumberProps = $props();
 
 	let resolvedName = $derived((name || label || autoName).replace(/[^a-zA-Z0-9_\-:.]/g, '_'));
@@ -124,36 +167,173 @@
 		return Math.random().toString(36).substring(2, 8);
 	});
 
+	/** True when `value` is outside `min`/`max` (only possible to keep with `clamp="never"`) */
+	let outOfRange = $derived(
+		value !== undefined &&
+			((min !== undefined && value < min) || (max !== undefined && value > max))
+	);
+
+	let rangeError = $derived.by(() => {
+		if (!outOfRange) return '';
+		if (min !== undefined && max !== undefined) return `Enter a value from ${min} to ${max}`;
+		if (min !== undefined) return `Enter a value of at least ${min}`;
+		return `Enter a value of at most ${max}`;
+	});
+
+	let hasError = $derived(showError || (clamp === 'never' && outOfRange));
+	let visibleError = $derived(showError ? errorText : clamp === 'never' ? rangeError : '');
+
 	const extraClasses: string[] = $derived.by(() => {
 		const classes = [];
 		if (right) classes.push('rounded-r-none');
 		if (leftIconSvg) classes.push('with-left-icon');
 		if (disabled) classes.push('disabled');
-		if (showError) classes.push('show-error');
+		if (readonly) classes.push('readonly');
+		if (hasError) classes.push('show-error');
 
 		return classes;
 	});
 
+	function clampValue(numValue: number): number {
+		if (clamp === 'never') return numValue;
+		if (min !== undefined && numValue < min) numValue = min;
+		if (max !== undefined && numValue > max) numValue = max;
+		return numValue;
+	}
+
 	function handleChange(e: Event) {
 		const input = e.target as HTMLInputElement;
-		let numValue = parseFloat(input.value);
+		const numValue = parseFloat(input.value);
 
 		// Validate and correct the value
-		if (isNaN(numValue)) {
-			value = undefined;
-		} else {
-			// Clamp to min/max if provided
-			if (min !== undefined && numValue < min) {
-				numValue = min;
-			}
-			if (max !== undefined && numValue > max) {
-				numValue = max;
-			}
-			value = numValue;
-		}
+		value = isNaN(numValue) ? undefined : clampValue(numValue);
 
 		// Call user's onchange callback
 		onchange?.(e);
+	}
+
+	// ---- Formatted mode (`format` set): a text input showing the formatted value when idle ----
+
+	let formatted = $derived(format !== undefined);
+
+	/** Whether the formatted field is being edited (shows the raw text instead of the formatted value) */
+	let editing = $state(false);
+	/** The text typed while editing */
+	let editText = $state('');
+
+	let displayFormatter = $derived.by((): ((value: number) => string) => {
+		if (typeof format === 'function') return format;
+		const nf = new Intl.NumberFormat(locale, format);
+		return (n) => nf.format(n);
+	});
+
+	/** Separators of the locale, used for the raw editing text and the default parse */
+	let separators = $derived.by(() => {
+		const parts = new Intl.NumberFormat(locale).formatToParts(-1234567.5);
+		return {
+			group: parts.find((p) => p.type === 'group')?.value ?? ',',
+			decimal: parts.find((p) => p.type === 'decimal')?.value ?? '.'
+		};
+	});
+
+	let isPercent = $derived(typeof format === 'object' && format.style === 'percent');
+
+	/** The unrounded value, without grouping, using the locale's decimal separator */
+	function rawText(n: number | undefined): string {
+		if (n === undefined || isNaN(n)) return '';
+		return String(n).replace('.', separators.decimal);
+	}
+
+	function defaultParse(text: string): number | undefined {
+		const { group, decimal } = separators;
+		let t = text.trim();
+		if (!t) return undefined;
+		const negative = /^\(.*\)$/.test(t) || /[-\u2212]/.test(t);
+		const percent = isPercent && t.includes('%');
+		// Grouping separators (incl. the (narrow) no-break spaces some locales use), then any
+		// currency symbols, letters or signs; the locale decimal becomes '.'.
+		t = t
+			.split(group)
+			.join('')
+			.replace(/[\s\u00a0\u202f]/g, '');
+		if (decimal !== '.') t = t.split('.').join('').split(decimal).join('.');
+		t = t.replace(/[^0-9.]/g, '');
+		if (!t || t === '.') return undefined;
+		let n = parseFloat(t);
+		if (isNaN(n)) return undefined;
+		if (negative) n = -n;
+		if (percent) n = n / 100;
+		return n;
+	}
+
+	function parseText(text: string): number | undefined {
+		const n = parse ? parse(text) : defaultParse(text);
+		return n === undefined || isNaN(n) ? undefined : n;
+	}
+
+	let displayText = $derived(
+		editing ? editText : value === undefined || isNaN(value) ? '' : displayFormatter(value)
+	);
+
+	function handleFormattedFocus(e: FocusEvent) {
+		editText = rawText(value);
+		editing = true;
+		isFocused = true;
+		onfocus?.(value, e);
+	}
+
+	function handleFormattedInput(e: Event) {
+		editText = (e.target as HTMLInputElement).value;
+		value = parseText(editText);
+		oninput?.(e);
+	}
+
+	/** Applies `clamp` to the typed value (on Enter and on the change event fired at blur) */
+	function clampTyped() {
+		if (value === undefined) return;
+		const clamped = clampValue(value);
+		if (clamped !== value) {
+			value = clamped;
+			editText = rawText(clamped);
+		}
+	}
+
+	function commitFormatted(e: Event) {
+		clampTyped();
+		onchange?.(e);
+	}
+
+	function handleFormattedBlur(e: FocusEvent) {
+		editing = false;
+		isFocused = false;
+		onblur?.(value, e);
+	}
+
+	function stepBy(direction: 1 | -1) {
+		const size = step ?? 1;
+		const base = value ?? 0;
+		// Round away floating-point noise from the addition (0.1 + 0.2), not the user's own digits.
+		const decimals = Math.max(decimalPlaces(base), decimalPlaces(size));
+		const next = clampValue(parseFloat((base + direction * size).toFixed(decimals)));
+		value = next;
+		editText = rawText(next);
+	}
+
+	function decimalPlaces(n: number): number {
+		const text = String(n);
+		if (text.includes('e-')) return Math.min(20, parseInt(text.split('e-')[1], 10));
+		return text.split('.')[1]?.length ?? 0;
+	}
+
+	function handleFormattedKeyDown(e: KeyboardEvent) {
+		if (e.key === 'Enter') {
+			clampTyped();
+			if (value !== undefined) onenter?.(value);
+		} else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !readonly && !disabled) {
+			e.preventDefault();
+			stepBy(e.key === 'ArrowUp' ? 1 : -1);
+		}
+		onkeydown?.(e);
 	}
 </script>
 
@@ -168,41 +348,72 @@
 		{tooltipText}
 	>
 		<div class="number-input">
-			<!-- svelte-ignore a11y_autofocus -->
-			<input
-				class="number {classes} {extraClasses.join(' ')}"
-				type="number"
-				{id}
-				name={resolvedName}
-				{placeholder}
-				{disabled}
-				{autofocus}
-				{required}
-				{min}
-				{max}
-				{step}
-				autocomplete={autocomplete as any}
-				bind:value
-				bind:this={numberElement}
-				onblur={(e) => {
-					isFocused = false;
-					onblur?.(value, e);
-				}}
-				onfocus={(e) => {
-					isFocused = true;
-					onfocus?.(value, e);
-				}}
-				onchange={handleChange}
-				{oninput}
-				onkeydown={(e) => {
-					if (e.key === 'Enter' && value !== undefined) {
-						onenter?.(value);
-					}
-					onkeydown?.(e);
-				}}
-				{onkeypress}
-				{onkeyup}
-			/>
+			{#if formatted}
+				<!-- svelte-ignore a11y_autofocus -->
+				<input
+					inputmode="decimal"
+					{...rest}
+					class="number {classes} {extraClasses.join(' ')}"
+					type="text"
+					{id}
+					name={resolvedName}
+					{placeholder}
+					{disabled}
+					{readonly}
+					{autofocus}
+					{required}
+					aria-invalid={hasError || rest['aria-invalid'] || undefined}
+					autocomplete={(autocomplete ?? 'off') as any}
+					value={displayText}
+					bind:this={numberElement}
+					onfocus={handleFormattedFocus}
+					onblur={handleFormattedBlur}
+					oninput={handleFormattedInput}
+					onchange={commitFormatted}
+					onkeydown={handleFormattedKeyDown}
+					{onkeypress}
+					{onkeyup}
+				/>
+			{:else}
+				<!-- svelte-ignore a11y_autofocus -->
+				<input
+					{...rest}
+					class="number {classes} {extraClasses.join(' ')}"
+					type="number"
+					{id}
+					name={resolvedName}
+					{placeholder}
+					{disabled}
+					{readonly}
+					{autofocus}
+					{required}
+					{min}
+					{max}
+					{step}
+					aria-invalid={hasError || rest['aria-invalid'] || undefined}
+					autocomplete={autocomplete as any}
+					bind:value
+					bind:this={numberElement}
+					onblur={(e) => {
+						isFocused = false;
+						onblur?.(value, e);
+					}}
+					onfocus={(e) => {
+						isFocused = true;
+						onfocus?.(value, e);
+					}}
+					onchange={handleChange}
+					{oninput}
+					onkeydown={(e) => {
+						if (e.key === 'Enter' && value !== undefined) {
+							onenter?.(value);
+						}
+						onkeydown?.(e);
+					}}
+					{onkeypress}
+					{onkeyup}
+				/>
+			{/if}
 			{#if leftIconSvg && !loading}
 				<div class="left-icon">
 					<Icon svg={leftIconSvg} size="1.125em" />
@@ -223,8 +434,8 @@
 				</div>
 			{/if}
 		</div>
-		{#if showError && errorText}
-			<div class="text-error text-sm">{errorText}</div>
+		{#if hasError && visibleError}
+			<div class="text-error text-sm">{visibleError}</div>
 		{/if}
 		{@render children?.()}
 	</FormGroup>
@@ -253,6 +464,12 @@
 		opacity: 0.5;
 		cursor: not-allowed;
 		background: var(--border-color);
+	}
+
+	.number.readonly {
+		background-color: var(--page-bg);
+		border-style: dashed;
+		cursor: default;
 	}
 
 	.number:focus {

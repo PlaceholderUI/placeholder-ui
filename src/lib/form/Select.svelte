@@ -9,6 +9,7 @@
 		SearchFunctionType
 	} from '#lib/models/ComboBoxItem.js';
 	import { ComboBoxCore } from './comboBoxCore.svelte.js';
+	import type { ComboBoxFilterFunction, ComboBoxItemSnippet } from './comboBoxCore.svelte.js';
 	import ComboBoxMulti from './ComboBoxMulti.svelte';
 	import FormGroup from '#lib/form/FormGroup.svelte';
 	import Icon from '#lib/icon/Icon.svelte';
@@ -76,6 +77,15 @@
 		onchangeRaw?: (e: ComboBoxItem | undefined) => void;
 		/** HTML autocomplete attribute for the input */
 		autocomplete?: string;
+		/** Custom local filter: return whether an option matches the typed text. Replaces the
+		 * default case-insensitive label match. Not used with `searchFunction`. */
+		filter?: ComboBoxFilterFunction;
+		/** Item fields to search besides `label` with the default filter, e.g. `['value']` or
+		 * `['description', 'componentProps.email']` (dotted paths reach nested values) */
+		searchFields?: string[];
+		/** Custom content for each option row (e.g. a preview or extra fields). Receives the
+		 * option and its state. Rendered inside the option button, so no interactive content. */
+		item?: ComboBoxItemSnippet;
 	}
 
 	let {
@@ -105,7 +115,10 @@
 		tooltipText,
 		onchange,
 		onchangeRaw,
-		autocomplete
+		autocomplete,
+		filter = undefined,
+		searchFields = undefined,
+		item = undefined
 	}: SelectProps = $props();
 
 	// Use derived for computed allowSearch
@@ -116,6 +129,8 @@
 	let filterString = $state('');
 
 	const core = new ComboBoxCore({
+		getFilter: () => filter,
+		getSearchFields: () => searchFields,
 		getOptions: () => options,
 		getGroupedOptions: () => groupedOptions,
 		getValue: () => value,
@@ -205,7 +220,7 @@
 		onchange?.(value);
 		onchangeRaw?.(rawValue);
 
-		open = false;
+		closeAndRefocus();
 	}
 
 	function onFilterChange(filterValue: string) {
@@ -228,12 +243,23 @@
 
 		if (e.key === 'Escape') {
 			e.preventDefault();
-			open = false;
+			closeAndRefocus();
 		} else if (comboBoxKeyDown) {
 			comboBoxKeyDown(e);
 		}
 
 		comboBoxEl?.handleKeyDown?.(e);
+	}
+
+	/**
+	 * Close the list and put focus back on the field. With search on, the search input is
+	 * removed on close, so focus moves to the button that replaces it instead of dropping to
+	 * <body>.
+	 */
+	function closeAndRefocus() {
+		const hadFocus = !!containerElement?.contains(document.activeElement);
+		open = false;
+		if (hadFocus) tick().then(() => buttonElement?.focus({ preventScroll: true }));
 	}
 
 	function closePopover(e: MouseEvent) {
@@ -404,6 +430,7 @@
 					loading={core.searching}
 					{hideNoResults}
 					{loadingText}
+					{item}
 				/>
 			</div>
 		</div>

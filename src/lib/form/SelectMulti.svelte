@@ -9,6 +9,7 @@
 		SearchFunctionType
 	} from '#lib/models/ComboBoxItem.js';
 	import { ComboBoxMultiCore } from './comboBoxCore.svelte.js';
+	import type { ComboBoxFilterFunction, ComboBoxItemSnippet } from './comboBoxCore.svelte.js';
 	import ComboBoxMulti from './ComboBoxMulti.svelte';
 	import FormGroup from '#lib/form/FormGroup.svelte';
 	import Icon from '#lib/icon/Icon.svelte';
@@ -81,6 +82,15 @@
 		onchange?: (e: string[]) => void;
 		/** Callback when selection changes (returns full item objects) */
 		onchangeRaw?: (e: ComboBoxItem[]) => void;
+		/** Custom local filter: return whether an option matches the typed text. Replaces the
+		 * default case-insensitive label match. Not used with `searchFunction`. */
+		filter?: ComboBoxFilterFunction;
+		/** Item fields to search besides `label` with the default filter, e.g. `['value']` or
+		 * `['description', 'componentProps.email']` (dotted paths reach nested values) */
+		searchFields?: string[];
+		/** Custom content for each option row (e.g. a preview or extra fields). Receives the
+		 * option and its state. Rendered inside the option button, so no interactive content. */
+		item?: ComboBoxItemSnippet;
 	}
 
 	let {
@@ -110,7 +120,10 @@
 		tooltipContent,
 		tooltipText,
 		onchange,
-		onchangeRaw
+		onchangeRaw,
+		filter = undefined,
+		searchFields = undefined,
+		item = undefined
 	}: SelectMultiProps = $props();
 
 	let resolvedName = $derived((name || label || autoName).replace(/[^a-zA-Z0-9_\-:.]/g, '_'));
@@ -125,6 +138,8 @@
 	if (values.length === 0 && rawValues.length > 0) values = rawValues.map((r) => r.value);
 
 	const core = new ComboBoxMultiCore({
+		getFilter: () => filter,
+		getSearchFields: () => searchFields,
 		getOptions: () => options,
 		getGroupedOptions: () => groupedOptions,
 		getFetchFunction: () => fetchFunction,
@@ -264,7 +279,14 @@
 
 		if (e.key === 'Escape') {
 			e.preventDefault();
+			// The search field lives in the panel, which unmounts on close; put focus back on
+			// the field's button rather than letting it drop to <body>.
+			const hadFocus = !!(
+				containerElement?.contains(document.activeElement) ||
+				textboxElement?.contains(document.activeElement)
+			);
 			open = false;
+			if (hadFocus) tick().then(() => buttonElement?.focus({ preventScroll: true }));
 		} else if (comboBoxKeyDown) {
 			comboBoxKeyDown(e);
 		}
@@ -391,6 +413,7 @@
 					loading={core.searching}
 					{hideNoResults}
 					{loadingText}
+					{item}
 				/>
 			</div>
 		</div>

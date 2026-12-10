@@ -8,7 +8,7 @@ export type {
 export { default as AccordionItem } from './ui/AccordionItem.svelte';
 export type { AccordionItemProps } from './ui/AccordionItem.svelte';
 export { default as Button } from './ui/Button.svelte';
-export type { ButtonProps } from './ui/Button.svelte';
+export type { ButtonProps, ButtonOwnProps, ButtonPassThroughAttributes } from './ui/Button.svelte';
 export { default as ActionIcon } from './ui/ActionIcon.svelte';
 export type { ActionIconProps } from './ui/ActionIcon.svelte';
 export { default as Badge } from './ui/Badge.svelte';
@@ -32,7 +32,7 @@ export type { LogoProps } from './ui/Logo.svelte';
 export { default as Pagination } from './ui/Pagination.svelte';
 export type { PaginationProps } from './ui/Pagination.svelte';
 export { default as Popover } from './ui/Popover.svelte';
-export type { PopoverProps } from './ui/Popover.svelte';
+export type { PopoverProps, PopoverAnchorProps } from './ui/Popover.svelte';
 export { default as ContextMenu } from './ui/ContextMenu.svelte';
 export type { ContextMenuProps, ContextMenuItem } from './ui/ContextMenu.svelte';
 export { default as ProgressBar } from './ui/ProgressBar.svelte';
@@ -51,14 +51,16 @@ export type {
 export { default as Tabs } from './ui/Tabs.svelte';
 export type { TabsProps } from './ui/Tabs.svelte';
 export { default as Table } from './ui/Table.svelte';
-export type { Column, TableProps } from './ui/Table.svelte';
+export type { Column, ColumnGroup, TableProps } from './ui/Table.svelte';
 export { default as ThemeSwitcher } from './ui/ThemeSwitcher.svelte';
 export type { ThemeSwitcherProps } from './ui/ThemeSwitcher.svelte';
 export { default as Sortable } from './ui/Sortable.svelte';
-export type { SortableProps } from './ui/Sortable.svelte';
+export { sortableItemTag } from './ui/Sortable.svelte';
+export type { SortableProps, SortableTag } from './ui/Sortable.svelte';
 export { default as MultiSortable } from './ui/MultiSortable.svelte';
 export type { MultiSortableProps } from './ui/MultiSortable.svelte';
 export { default as Toaster } from './ui/Toaster.svelte';
+export type { ToasterProps } from './ui/Toaster.svelte';
 export { default as Tooltip } from './ui/Tooltip.svelte';
 export type { TooltipProps, TooltipLocation } from './ui/Tooltip.svelte';
 
@@ -115,7 +117,7 @@ export type { DateTimePickerProps } from './form/DateTimePicker.svelte';
 export { default as FormGroup } from './form/FormGroup.svelte';
 export type { FormGroupProps } from './form/FormGroup.svelte';
 export { default as Number } from './form/Number.svelte';
-export type { NumberProps } from './form/Number.svelte';
+export type { NumberProps, NumberOwnProps, NumberClamp } from './form/Number.svelte';
 export { default as Radio } from './form/Radio.svelte';
 export type { RadioProps } from './form/Radio.svelte';
 export { default as RadioGroup } from './form/RadioGroup.svelte';
@@ -129,7 +131,13 @@ export type { SegmentedControlProps, SegmentedControlSize } from './form/Segment
 export { default as TextArea } from './form/TextArea.svelte';
 export type { TextAreaProps } from './form/TextArea.svelte';
 export { default as Textbox } from './form/Textbox.svelte';
-export type { TextboxProps } from './form/Textbox.svelte';
+export type { TextboxProps, TextboxOwnProps } from './form/Textbox.svelte';
+export { itemMatches } from './form/comboBoxCore.svelte.js';
+export type {
+	ComboBoxFilterFunction,
+	ComboBoxItemState,
+	ComboBoxItemSnippet
+} from './form/comboBoxCore.svelte.js';
 export { default as Slider } from './form/Slider.svelte';
 export type { SliderProps } from './form/Slider.svelte';
 export { default as Switch } from './form/Switch.svelte';
@@ -215,6 +223,7 @@ export * from './models/ImageAsset.js';
 export * from './util/ClickOutside.js';
 export * from './util/BeforeMatch.js';
 export * from './util/Floating.js';
+export * from './util/Popup.js';
 export * from './util/CronParser.js';
 export { dayjs } from './util/dayjs.js';
 export type { Dayjs, ConfigType, OpUnitType, QUnitType, UnitType } from './util/dayjs.js';

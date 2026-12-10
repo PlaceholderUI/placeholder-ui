@@ -3,10 +3,12 @@
 	import FormGroup from '#lib/form/FormGroup.svelte';
 	import Loader from '#lib/ui/Loader.svelte';
 	import Icon from '#lib/icon/Icon.svelte';
+	import type { HTMLInputAttributes } from 'svelte/elements';
 
 	const autoName = `textbox-${crypto.randomUUID()}`;
 
-	export interface TextboxProps {
+	/** Props specific to Textbox (the rest of `TextboxProps` is passed through to the `<input>`) */
+	export interface TextboxOwnProps {
 		/** HTML name attribute for the input (falls back to label, then auto-generated) */
 		name?: string;
 		/** Label text displayed above the input */
@@ -35,6 +37,8 @@
 		containerClass?: string;
 		/** Disable the input */
 		disabled?: boolean;
+		/** Show the value without allowing edits; unlike `disabled` it stays focusable and selectable */
+		readonly?: boolean;
 		/** Input value (bindable) */
 		value?: string;
 		/** Whether the input is currently focused */
@@ -73,6 +77,13 @@
 		type?: 'text' | 'password' | 'email' | 'number' | 'search' | 'tel' | 'url';
 	}
 
+	/**
+	 * Textbox props. Any other attribute (`aria-*`, `data-*`, `inputmode`, `maxlength`, `pattern`,
+	 * ...) is passed through to the `<input>`.
+	 */
+	export interface TextboxProps
+		extends TextboxOwnProps, Omit<HTMLInputAttributes, keyof TextboxOwnProps | `bind:${string}`> {}
+
 	let {
 		name,
 		label = '',
@@ -88,6 +99,7 @@
 		textboxElement: textboxElement = $bindable(undefined),
 		leftIconSvg = undefined,
 		disabled = false,
+		readonly = false,
 		value = $bindable(''),
 		isFocused = false,
 		showError = false,
@@ -105,7 +117,8 @@
 		onblur = undefined,
 		right,
 		children,
-		type = 'text'
+		type = 'text',
+		...rest
 	}: TextboxProps = $props();
 
 	let resolvedName = $derived((name || label || autoName).replace(/[^a-zA-Z0-9_\-:.]/g, '_'));
@@ -122,6 +135,7 @@
 		const classes = [];
 		if (leftIconSvg) classes.push('with-left-icon');
 		if (disabled) classes.push('disabled');
+		if (readonly) classes.push('readonly');
 		if (showError) classes.push('show-error');
 
 		return classes;
@@ -141,12 +155,14 @@
 		<div class="textbox-input">
 			<!-- svelte-ignore a11y_autofocus -->
 			<input
+				{...rest}
 				class="textbox {classes} {extraClasses.join(' ')}"
 				{type}
 				{id}
 				name={resolvedName}
 				{placeholder}
 				{disabled}
+				{readonly}
 				{autofocus}
 				{required}
 				autocomplete={autocomplete as any}
@@ -221,6 +237,12 @@
 		opacity: 0.5;
 		cursor: not-allowed;
 		background: var(--border-color);
+	}
+
+	.textbox.readonly {
+		background-color: var(--page-bg);
+		border-style: dashed;
+		cursor: default;
 	}
 
 	.textbox:focus {

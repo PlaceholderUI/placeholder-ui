@@ -7,6 +7,7 @@
 		SearchFunctionType
 	} from '#lib/models/ComboBoxItem.js';
 	import type { Snippet } from 'svelte';
+	import type { ComboBoxFilterFunction, ComboBoxItemSnippet } from './comboBoxCore.svelte.js';
 
 	export interface AutocompleteMultiProps {
 		/** HTML name attribute for the input */
@@ -79,6 +80,19 @@
 		onchangeRaw?: (e: ComboBoxItem[]) => void;
 		/** Callback when the user chooses to add the typed value as a new item */
 		onItemAdded?: (value: string) => void;
+		/** Custom local filter: return whether an option matches the typed text. Replaces the
+		 * default case-insensitive label match. Not used with `searchFunction`. */
+		filter?: ComboBoxFilterFunction;
+		/** Item fields to search besides `label` with the default filter, e.g. `['value']` or
+		 * `['description', 'componentProps.email']` (dotted paths reach nested values) */
+		searchFields?: string[];
+		/** Custom content for each option row (e.g. a preview or extra fields). Receives the
+		 * option and its state. Rendered inside the option button, so no interactive content. */
+		item?: ComboBoxItemSnippet;
+		/** Decides whether to offer the "add" suggestion for the typed text (with `allowAdd`).
+		 * `existing` is the option whose label or value matches the text case-insensitively, if
+		 * any. Default: offer it only when nothing matches. */
+		canAdd?: (text: string, existing: ComboBoxItem | undefined) => boolean;
 	}
 </script>
 
@@ -130,7 +144,11 @@
 		enterPressed = undefined,
 		onchange = undefined,
 		onchangeRaw = undefined,
-		onItemAdded = undefined
+		onItemAdded = undefined,
+		filter = undefined,
+		searchFields = undefined,
+		item = undefined,
+		canAdd = undefined
 	}: AutocompleteMultiProps = $props();
 
 	if (values === null || values === undefined) values = [];
@@ -145,6 +163,8 @@
 	let open = $state(false);
 
 	const core = new ComboBoxMultiCore({
+		getFilter: () => filter,
+		getSearchFields: () => searchFields,
 		getOptions: () => options,
 		getGroupedOptions: () => groupedOptions,
 		getFetchFunction: () => fetchFunction,
@@ -168,15 +188,13 @@
 		const trimmed = filterValue?.trim();
 		if (!allowAdd || !trimmed) return undefined;
 
-		const exists = core.allGroups
+		const needle = trimmed.toLowerCase();
+		const existing = core.allGroups
 			.flatMap((x) => x.items)
-			.some(
-				(x) =>
-					x.label.toLowerCase() === trimmed.toLowerCase() ||
-					x.value.toLowerCase() === trimmed.toLowerCase()
-			);
+			.find((x) => x.label.toLowerCase() === needle || x.value.toLowerCase() === needle);
+		const offer = canAdd ? canAdd(trimmed, existing) : existing === undefined;
 		const alreadySelected = values.some((v) => v.toLowerCase() === trimmed.toLowerCase());
-		if (exists || alreadySelected) return undefined;
+		if (!offer || alreadySelected) return undefined;
 
 		return { label: addItemLabel(trimmed), value: trimmed, isAddNew: true };
 	});
@@ -434,6 +452,7 @@
 					loading={core.searching}
 					{hideNoResults}
 					{loadingText}
+					{item}
 				/>
 			</div>
 		</div>

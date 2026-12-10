@@ -23,6 +23,23 @@
 
 	let lastChange = $state('');
 
+	interface Phase {
+		id: number;
+		name: string;
+		owner: string;
+		hours: number;
+	}
+
+	let phases = $state<Phase[]>(
+		Array.from({ length: 16 }, (_, i) => ({
+			id: i + 1,
+			name: `Phase ${i + 1}`,
+			owner: ['Alex', 'Priya', 'Sam', 'Jordan'][i % 4],
+			hours: 8 + ((i * 7) % 30)
+		}))
+	);
+	let phaseChange = $state('');
+
 	function removeTask(id: string) {
 		tasks = tasks.filter((t) => t.id !== id);
 	}
@@ -88,6 +105,47 @@
 		</Sortable>
 	</Paper>
 
+	<Paper title="Table rows — move on drop, auto-scroll">
+		<p class="muted">
+			<code>as="tbody"</code> renders the list as table rows, and
+			<code>reorder="drop"</code> keeps the order still while dragging: a line shows where the row will
+			land, and it moves only on drop. Drag a row towards the top or bottom edge of the scrolling box
+			to auto-scroll it.
+		</p>
+		<div class="table-scroll">
+			<table class="phase-table">
+				<thead>
+					<tr>
+						<th scope="col"><span class="sr-only">Drag</span></th>
+						<th scope="col">Phase</th>
+						<th scope="col">Owner</th>
+						<th scope="col" class="num">Hours</th>
+					</tr>
+				</thead>
+				<Sortable
+					as="tbody"
+					reorder="drop"
+					bind:items={phases}
+					getKey={(p) => p.id}
+					handle=".grip"
+					onChange={(items) => (phaseChange = `New order: ${items.map((p) => p.id).join(', ')}`)}
+				>
+					{#snippet children(phase)}
+						<td class="grip-cell">
+							<span class="grip"><Icon svg={iconGripVertical} size="1rem" /></span>
+						</td>
+						<td>{phase.name}</td>
+						<td>{phase.owner}</td>
+						<td class="num">{phase.hours}</td>
+					{/snippet}
+				</Sortable>
+			</table>
+		</div>
+		{#if phaseChange}
+			<p class="muted">{phaseChange}</p>
+		{/if}
+	</Paper>
+
 	<Paper title="Notes">
 		<ul>
 			<li>Bind <code>items</code> — reorders write back automatically.</li>
@@ -106,6 +164,17 @@
 				stable <code>getKey</code>.
 			</li>
 			<li>Press Esc or drop outside the list to cancel — the original order is restored.</li>
+			<li>
+				<code>reorder="drop"</code> shows a drop line instead and moves the item only when dropped.
+			</li>
+			<li>
+				<code>as</code> picks the container element: <code>ul</code>/<code>ol</code> render
+				<code>li</code> items, <code>tbody</code> renders <code>tr</code> rows.
+			</li>
+			<li>
+				Dragging near the edge of a scrolling container (or the page) scrolls it. Turn it off with
+				<code>autoScroll={'{false}'}</code>.
+			</li>
 			<li>
 				This component is single-list reorder only. To move items between containers, use
 				<code>MultiSortable</code>.
@@ -128,6 +197,58 @@
 	.muted {
 		color: var(--text-muted, #888);
 		font-size: 0.875rem;
+	}
+
+	.table-scroll {
+		max-height: 15rem;
+		overflow: auto;
+		border: 1px solid var(--border-color);
+		border-radius: var(--ui-radius-lg);
+	}
+
+	.phase-table {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: 0.875rem;
+	}
+
+	.phase-table th,
+	.phase-table :global(td) {
+		padding: 0.5rem;
+		text-align: left;
+		border-bottom: 1px solid var(--border-color);
+		color: var(--text-color);
+	}
+
+	.phase-table th {
+		position: sticky;
+		top: 0;
+		background: var(--paper-body-bg);
+		z-index: 1;
+	}
+
+	.phase-table .num,
+	.phase-table :global(td.num) {
+		text-align: right;
+	}
+
+	.phase-table :global(td.grip-cell) {
+		width: 2rem;
+	}
+
+	.phase-table :global(.grip) {
+		display: inline-flex;
+		cursor: grab;
+		color: var(--text-muted, #888);
+	}
+
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
 	}
 
 	.task-list {

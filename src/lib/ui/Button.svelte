@@ -6,8 +6,20 @@
 	import Loader from './Loader.svelte';
 	import { resolve } from '$app/paths';
 	import { interceptLinkClick } from '#lib/util/interceptLinkClick.js';
+	import type { HTMLAttributes, HTMLButtonAttributes } from 'svelte/elements';
 
-	export interface ButtonProps {
+	/**
+	 * Any other attribute (`id`, `title`, `aria-*`, `data-*`, `name`, `value`, `form`, ...) is passed
+	 * through to the rendered `<button>` or `<a>`.
+	 */
+	export type ButtonPassThroughAttributes = Omit<
+		HTMLAttributes<HTMLElement>,
+		keyof ButtonOwnProps | 'children' | 'onclick'
+	> &
+		Pick<HTMLButtonAttributes, 'name' | 'value' | 'form'>;
+
+	/** Props specific to Button (the rest of `ButtonProps` is passed through as attributes) */
+	export interface ButtonOwnProps {
 		/** Visual style variant of the button */
 		variant?: ButtonVariant;
 		/** Size of the button */
@@ -40,9 +52,13 @@
 		children: Snippet;
 		/** Click event handler */
 		onclick?: (event: MouseEvent) => void;
-		/** Accessible label (use when the button has no visible text) */
+		/** Accessible label (use when the button has no visible text). An `aria-label` attribute also works */
 		ariaLabel?: string;
+		/** The rendered `<button>` or `<a>` element (bindable), e.g. to anchor a menu or popover to it */
+		element?: HTMLButtonElement | HTMLAnchorElement;
 	}
+
+	export interface ButtonProps extends ButtonOwnProps, ButtonPassThroughAttributes {}
 
 	let {
 		variant = 'primary',
@@ -61,8 +77,13 @@
 		class: buttonClass = '',
 		children,
 		onclick = undefined,
-		ariaLabel = undefined
+		ariaLabel = undefined,
+		element = $bindable(undefined),
+		'aria-label': ariaLabelAttribute = undefined,
+		...rest
 	}: ButtonProps = $props();
+
+	let resolvedAriaLabel = $derived(ariaLabel ?? ariaLabelAttribute ?? undefined);
 
 	let isDisabled = $derived(loading || disabled);
 	let isLink = $derived(!!href);
@@ -94,18 +115,28 @@
 
 {#if isLink && href && !disabled}
 	<a
+		{...rest}
+		bind:this={element}
 		{target}
 		{rel}
 		download={download === true ? '' : download || undefined}
 		class={elClass}
-		aria-label={ariaLabel}
+		aria-label={resolvedAriaLabel}
 		href={href?.startsWith('/') ? resolve(href as any) : href}
 		onclick={(e) => interceptLinkClick(e, { href, target, onclick })}
 	>
 		{@render buttonContent?.()}
 	</a>
 {:else}
-	<button {type} class={elClass} disabled={isDisabled} aria-label={ariaLabel} {onclick}>
+	<button
+		{...rest}
+		bind:this={element}
+		{type}
+		class={elClass}
+		disabled={isDisabled}
+		aria-label={resolvedAriaLabel}
+		{onclick}
+	>
 		{@render buttonContent()}
 	</button>
 {/if}

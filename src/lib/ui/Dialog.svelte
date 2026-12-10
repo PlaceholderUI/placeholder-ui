@@ -62,8 +62,13 @@
 		allowOverflow?: boolean;
 		/** @deprecated Scrolling is now the default; use `allowOverflow` to opt out. */
 		preventOverflow?: boolean;
-		/** Size preset for the dialog width */
-		size?: 'md' | 'lg' | 'xl' | 'full';
+		/** Size preset for the dialog width: `sm` 24rem, `md` 30rem, `lg` 40rem, `xl` 50rem, `full` */
+		size?: 'sm' | 'md' | 'lg' | 'xl' | 'full';
+		/**
+		 * Any CSS width (e.g. `36rem`, `60ch`, `min(90vw, 70rem)`). Overrides the `size` preset's
+		 * width; still capped to the viewport so the dialog fits small screens.
+		 */
+		width?: string;
 		/** Additional CSS classes */
 		class?: string;
 		/** Footer content (typically action buttons) */
@@ -80,6 +85,7 @@
 		allowOverflow = false,
 		preventOverflow = false,
 		size = 'md',
+		width = undefined,
 		class: classes = '',
 		footer,
 		children
@@ -199,6 +205,7 @@
 	onclose={onNativeClose}
 	onmousedown={onBackdropMousedown}
 	class={`dialog ${size}`}
+	style:width
 	aria-labelledby={title ? titleId : undefined}
 >
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -404,6 +411,10 @@
 		border: 1px solid var(--border-color);
 		border-radius: var(--ui-radius-lg);
 		background-color: var(--paper-body-bg);
+	}
+
+	.dialog.sm {
+		width: 24rem;
 	}
 
 	.dialog.md {

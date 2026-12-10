@@ -7,6 +7,7 @@
 	import Select from '#lib/form/Select.svelte';
 	import Checkbox from '#lib/form/Checkbox.svelte';
 	import Toaster from '#lib/ui/Toaster.svelte';
+	import Dialog from '#lib/ui/Dialog.svelte';
 	import {
 		iconUser,
 		iconEdit,
@@ -26,6 +27,8 @@
 	let toastPosition = $state('bottom-right');
 	let showCloseButton = $state(true);
 	let richColorsEnabled = $state(true);
+	let toastDialog = $state(false);
+	let nestedToastDialog = $state(false);
 
 	// Demo data
 	let actionLog = $state<string[]>([]);
@@ -264,8 +267,8 @@
 	}
 </script>
 
-<!-- Toast container for this page -->
-<Toaster />
+<!-- Toast container for this page. Props pass through to svelte-sonner. -->
+<Toaster richColors={richColorsEnabled} />
 
 <div class="page-header">
 	<h1>Toast</h1>
@@ -332,6 +335,18 @@
 					<Button variant="accent" onclick={showCustomToast}>Show Custom Toast</Button>
 					<Button variant="secondary" onclick={validateForm}>Validate Form</Button>
 				</div>
+			</div>
+		</div>
+	</Paper>
+
+	<Paper title="Toasts Above Dialogs">
+		<div class="toast-section">
+			<p>
+				The Toaster follows the topmost modal dialog into the top layer, so toasts raised while a
+				dialog is open appear above its backdrop and can still be dismissed.
+			</p>
+			<div class="toast-examples">
+				<Button onclick={() => (toastDialog = true)}>Open dialog</Button>
 			</div>
 		</div>
 	</Paper>
@@ -536,6 +551,36 @@
 		</div>
 	</Paper>
 </div>
+
+<Dialog bind:show={toastDialog} title="Toast from a dialog" size="sm">
+	<p>Raise a toast while this dialog is open. It shows above the backdrop.</p>
+	<div class="toast-examples">
+		<Button onclick={() => toast.success('Saved from inside the dialog')}>Success toast</Button>
+		<Button
+			variant="secondary"
+			onclick={() =>
+				toast('Toast with an action', {
+					action: { label: 'Undo', onClick: () => addToLog('Undo clicked in dialog') }
+				})}
+		>
+			Action toast
+		</Button>
+		<Button variant="secondary" onclick={() => (nestedToastDialog = true)}>
+			Open nested dialog
+		</Button>
+	</div>
+	{#snippet footer()}
+		<Button variant="secondary" onclick={() => (toastDialog = false)}>Close</Button>
+	{/snippet}
+</Dialog>
+
+<Dialog bind:show={nestedToastDialog} title="Nested dialog" size="sm">
+	<p>Toasts follow into the topmost dialog, and back out when it closes.</p>
+	<Button onclick={() => toast.info('Raised from the nested dialog')}>Info toast</Button>
+	{#snippet footer()}
+		<Button variant="secondary" onclick={() => (nestedToastDialog = false)}>Close</Button>
+	{/snippet}
+</Dialog>
 
 <style>
 	.page-header {

@@ -1,4 +1,6 @@
 <script lang="ts" module>
+	import type { FloatingPlacement } from '#lib/util/Floating.js';
+
 	export interface ContextMenuItem {
 		/** Text label. Omit when `separator` is set. */
 		label?: string;
@@ -6,8 +8,13 @@
 		icon?: string;
 		/** Invoked when the item is clicked. Ignored for separators/parents. */
 		action?: () => void;
-		/** Non-interactive, dimmed. */
+		/**
+		 * Dimmed and inert, but still reachable with the arrow keys (`aria-disabled`), so
+		 * `disabledReason` can be read.
+		 */
 		disabled?: boolean;
+		/** Why the item is disabled. Shown beside it on hover/focus and read as its description. */
+		disabledReason?: string;
 		/** Render in the destructive/danger colour. */
 		danger?: boolean;
 		/** Render a divider instead of a clickable row. */
@@ -21,40 +28,89 @@
 	export interface ContextMenuProps {
 		/** Whether the menu is open (bindable). */
 		open?: boolean;
-		/** Viewport X coordinate to anchor at (usually `event.clientX`). */
+		/** Viewport X coordinate to anchor at (usually `event.clientX`). Ignored with `anchor`. */
 		x?: number;
-		/** Viewport Y coordinate to anchor at (usually `event.clientY`). */
+		/** Viewport Y coordinate to anchor at (usually `event.clientY`). Ignored with `anchor`. */
 		y?: number;
+		/**
+		 * Element to open the menu from, such as a menu button. The menu is positioned against
+		 * it, focus goes back to it on close, and its `aria-expanded` / `aria-controls` /
+		 * `aria-haspopup` are kept in sync. Presses on it don't count as outside clicks, so its
+		 * own click handler can toggle `open`.
+		 */
+		anchor?: HTMLElement | null;
+		/** Where the menu sits relative to `anchor`. Default `bottom-start`. */
+		placement?: FloatingPlacement;
 		/** The items to display. */
 		items?: ContextMenuItem[];
 		/** Minimum width of the (top-level) menu. */
 		minWidth?: string;
+		/** Show a search field that filters the items, including nested ones. */
+		searchable?: boolean;
+		/** Placeholder and accessible name of the search field. */
+		searchPlaceholder?: string;
+		/** Shown when the search matches nothing. */
+		noResultsText?: string;
 		/** Additional CSS classes on the menu container. */
 		class?: string;
 		/** Fires whenever the menu closes (dismissed or item chosen). */
 		onClose?: () => void;
 	}
+
+	/**
+	 * Items whose label contains `query`. Matches inside a submenu are lifted to the top level
+	 * and labelled with their path (`New › Folder`); a matching parent keeps its whole submenu.
+	 */
+	function searchItems(items: ContextMenuItem[], query: string, path = ''): ContextMenuItem[] {
+		const out: ContextMenuItem[] = [];
+		for (const item of items) {
+			if (item.separator || !item.label) continue;
+			const label = path ? `${path} › ${item.label}` : item.label;
+			if (item.label.toLowerCase().includes(query)) {
+				out.push(path ? { ...item, label } : item);
+			} else if (item.children?.length) {
+				out.push(...searchItems(item.children, query, label));
+			}
+		}
+		return out;
+	}
 </script>
 
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { untrack } from 'svelte';
 	import ContextMenuList from './ContextMenuList.svelte';
-	import { topLayer } from '#lib/util/Floating.js';
+	import { floating, topLayer } from '#lib/util/Floating.js';
+	import { dismissable, manageFocus, syncTriggerAria } from '#lib/util/Popup.js';
 
 	let {
 		open = $bindable(false),
 		x = 0,
 		y = 0,
+		anchor = null,
+		placement = 'bottom-start',
 		items = [],
 		minWidth = '11.25rem',
+		searchable = false,
+		searchPlaceholder = 'Search…',
+		noResultsText = 'No matches',
 		class: classes = '',
 		onClose
 	}: ContextMenuProps = $props();
 
+	const uid = $props.id();
+	const menuId = `pui-ctxmenu-${uid}`;
+
 	let menuEl = $state<HTMLElement | null>(null);
+	let searchEl = $state<HTMLInputElement | null>(null);
 	let posX = $state(0);
 	let posY = $state(0);
 	let placed = $state(false);
+	let query = $state('');
+
+	let visibleItems = $derived.by(() => {
+		const q = query.trim().toLowerCase();
+		return searchable && q ? searchItems(items, q) : items;
+	});
 
 	function close() {
 		if (!open) return;
@@ -67,13 +123,52 @@
 		close();
 	}
 
-	// Clamp the menu into the viewport once it's measured. Hidden until placed to avoid a flash.
+	/** Top-level item buttons, in order. */
+	function topItems(): HTMLButtonElement[] {
+		const list = menuEl?.querySelector('[role="menu"]');
+		if (!list) return [];
+		return Array.from(list.children)
+			.map((li) => li.querySelector<HTMLButtonElement>('[role="menuitem"]'))
+			.filter((b): b is HTMLButtonElement => !!b);
+	}
+
+	function firstItem(): HTMLButtonElement | undefined {
+		const buttons = topItems();
+		return buttons.find((b) => b.getAttribute('aria-disabled') !== 'true') ?? buttons[0];
+	}
+
+	function onSearchKey(event: KeyboardEvent) {
+		if (event.key === 'Escape' && query) {
+			// First Escape clears the search; the next one closes the menu.
+			event.preventDefault();
+			event.stopPropagation();
+			query = '';
+		} else if (event.key === 'ArrowDown') {
+			event.preventDefault();
+			topItems()[0]?.focus({ preventScroll: true });
+		} else if (event.key === 'Enter') {
+			event.preventDefault();
+			const first = visibleItems.find((i) => !i.disabled && !i.separator && !i.children?.length);
+			if (first) handleSelect(first);
+		}
+	}
+
+	$effect(() => {
+		if (!open) query = '';
+	});
+
+	// Clamp a coordinate-anchored menu into the viewport once it's measured. Hidden until
+	// placed to avoid a flash. An element-anchored menu is placed by use:floating.
 	$effect(() => {
 		if (!open) {
 			placed = false;
 			return;
 		}
 		if (!menuEl) return;
+		if (anchor) {
+			placed = true;
+			return;
+		}
 		const anchorX = x;
 		const anchorY = y;
 		const rect = menuEl.getBoundingClientRect();
@@ -89,86 +184,133 @@
 	});
 
 	// Move focus into the menu once it is visible (hidden elements can't take focus), and hand it
-	// back to whatever had it before when the menu closes — however it closes. Keyed on `placed`
+	// back to the anchor — or whatever had it before — when the menu closes. Keyed on `placed`
 	// rather than x/y so repositioning an open menu doesn't yank focus back to the first item.
 	$effect(() => {
 		if (!open || !placed || !menuEl) return;
 		const node = menuEl;
-		const previous = document.activeElement;
-		let active = true;
-		void tick().then(() => {
-			if (!active) return;
-			node
-				.querySelector<HTMLButtonElement>('button:not(:disabled)')
-				?.focus({ preventScroll: true });
+		const returnEl = untrack(() => anchor);
+		return manageFocus(node, {
+			returnTo: returnEl ? () => returnEl : undefined,
+			initialFocus: () => (searchable ? searchEl : null) ?? firstItem()
 		});
-		return () => {
-			active = false;
-			// Only restore if focus is still in (or was dropped by) the menu; an outside click
-			// that focused something else keeps that focus.
-			const current = document.activeElement;
-			const lost = !current || current === document.body || node.contains(current);
-			if (lost && previous instanceof HTMLElement && previous.isConnected) {
-				previous.focus({ preventScroll: true });
-			}
-		};
 	});
 
-	// Dismiss the menu on outside interaction while it's open.
+	// Keep the anchor's ARIA state in step with the menu.
 	$effect(() => {
-		if (!open) return;
-		const onDown = (e: MouseEvent) => {
-			if (menuEl && !menuEl.contains(e.target as Node)) close();
-		};
-		const onKey = (e: KeyboardEvent) => {
-			const target = e.target instanceof Element ? e.target : null;
-			const inMenu = !!(target && menuEl?.contains(target));
-			if (e.key === 'Escape') {
-				// Inside a submenu, Escape closes just that level (handled by ContextMenuList).
-				if (inMenu && target?.closest('.pui-ctxmenu-submenu')) return;
-				e.preventDefault();
-				close();
-			} else if (e.key === 'Tab' && inMenu) {
-				// Let Tab proceed: focus is restored to the trigger first, so Tab moves on from there.
-				close();
-			}
-		};
+		if (!anchor) return;
+		return syncTriggerAria(anchor, { expanded: open, controls: menuId, haspopup: 'menu' });
+	});
+
+	// A coordinate-anchored menu can't follow what it was opened over, so scrolling or resizing
+	// closes it. An element-anchored menu follows its anchor instead.
+	$effect(() => {
+		if (!open || anchor) return;
 		const onScroll = (e: Event) => {
 			if (!menuEl || !menuEl.contains(e.target as Node)) close();
 		};
 		const onResize = () => close();
-		document.addEventListener('mousedown', onDown, true);
-		document.addEventListener('keydown', onKey, true);
 		window.addEventListener('scroll', onScroll, true);
 		window.addEventListener('resize', onResize);
 		return () => {
-			document.removeEventListener('mousedown', onDown, true);
-			document.removeEventListener('keydown', onKey, true);
 			window.removeEventListener('scroll', onScroll, true);
 			window.removeEventListener('resize', onResize);
 		};
 	});
+
+	function onMenuKey(e: KeyboardEvent) {
+		// Let Tab proceed: focus is restored to the trigger first, so Tab moves on from there.
+		if (e.key === 'Tab') close();
+	}
 </script>
 
+{#snippet menuContent()}
+	<ContextMenuList
+		id={menuId}
+		items={visibleItems}
+		onSelect={handleSelect}
+		{minWidth}
+		depth={0}
+		header={searchable ? searchField : undefined}
+		emptyText={searchable && query.trim() ? noResultsText : ''}
+		onExitTop={searchable ? () => searchEl?.focus({ preventScroll: true }) : undefined}
+	/>
+{/snippet}
+
+{#snippet searchField()}
+	<div class="pui-ctxmenu-search">
+		<input
+			bind:this={searchEl}
+			bind:value={query}
+			type="text"
+			autocomplete="off"
+			spellcheck="false"
+			placeholder={searchPlaceholder}
+			aria-label={searchPlaceholder}
+			aria-controls={menuId}
+			onkeydown={onSearchKey}
+		/>
+	</div>
+{/snippet}
+
 {#if open}
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<!-- Promoted to the top layer so overflow/transform ancestors cannot clip it. Unlike a
 	     body portal, the menu stays inside its subtree, so it remains usable inside a
 	     modal Dialog (everything outside an open modal is inert). -->
-	<div
-		use:topLayer
-		bind:this={menuEl}
-		class="pui-ctxmenu {classes}"
-		style="left: {posX}px; top: {posY}px; visibility: {placed ? 'visible' : 'hidden'};"
-		oncontextmenu={(e) => e.preventDefault()}
-	>
-		<ContextMenuList {items} onSelect={handleSelect} {minWidth} depth={0} />
-	</div>
+	{#if anchor}
+		{@const anchorEl = anchor}
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div
+			bind:this={menuEl}
+			class="pui-ctxmenu anchored {classes}"
+			use:floating={{ anchor: () => anchorEl, placement, offset: 4 }}
+			use:dismissable={{ onDismiss: close, ignore: () => [anchorEl] }}
+			onkeydown={onMenuKey}
+			oncontextmenu={(e) => e.preventDefault()}
+		>
+			{@render menuContent()}
+		</div>
+	{:else}
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div
+			use:topLayer
+			use:dismissable={{ onDismiss: close }}
+			bind:this={menuEl}
+			class="pui-ctxmenu {classes}"
+			style="left: {posX}px; top: {posY}px; visibility: {placed ? 'visible' : 'hidden'};"
+			onkeydown={onMenuKey}
+			oncontextmenu={(e) => e.preventDefault()}
+		>
+			{@render menuContent()}
+		</div>
+	{/if}
 {/if}
 
 <style>
 	.pui-ctxmenu {
 		position: fixed;
 		z-index: 2000;
+	}
+
+	.pui-ctxmenu-search {
+		padding: 0.125rem 0.125rem 0.25rem;
+		margin-bottom: 0.25rem;
+		border-bottom: 1px solid var(--border-color);
+	}
+
+	.pui-ctxmenu-search input {
+		width: 100%;
+		padding: 0.3125rem 0.5rem;
+		background: var(--input-bg);
+		border: 1px solid var(--border-color);
+		border-radius: var(--ui-radius-sm);
+		color: var(--text-color);
+		font: inherit;
+		user-select: text;
+	}
+
+	.pui-ctxmenu-search input:focus {
+		outline: 2px solid var(--ui-focus-color);
+		outline-offset: -1px;
 	}
 </style>
