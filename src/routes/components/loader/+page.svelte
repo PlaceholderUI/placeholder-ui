@@ -260,8 +260,8 @@
 						<p>
 							The overlay includes a semi-transparent background and centered spinner. It waits
 							<code>delay</code> (150ms) so fast loads never flash it, fades in over
-							<code>fadeIn</code> (200ms), fades out over <code>fadeOut</code> (200ms, 0 when
-							inline) and announces <code>label</code> ("Loading") to screen readers.
+							<code>fadeIn</code> (200ms, 0 when inline), fades out over <code>fadeOut</code>
+							(200ms, 0 when inline) and announces <code>label</code> ("Loading") to screen readers.
 						</p>
 						<p>
 							Set the backdrop with <code>backdrop="rgba(0, 40, 80, 0.6)"</code> or the

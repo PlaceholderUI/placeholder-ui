@@ -13,7 +13,10 @@
 		 * instead of flashing it. Use 0 to show it at once.
 		 */
 		delay?: number;
-		/** Milliseconds the loader takes to fade in once the delay has passed. Use 0 for no fade. */
+		/**
+		 * Milliseconds the loader takes to fade in once the delay has passed. Defaults to 200 for the
+		 * overlay and 0 (appears at once) when `inline`.
+		 */
 		fadeIn?: number;
 		/**
 		 * Milliseconds the loader takes to fade out when removed. Defaults to 200 for the overlay
@@ -37,7 +40,7 @@
 		inline = false,
 		sizeOverride = '3.125rem',
 		delay = 150,
-		fadeIn = 200,
+		fadeIn = inline ? 0 : 200,
 		fadeOut = inline ? 0 : 200,
 		backdrop,
 		label = 'Loading',
