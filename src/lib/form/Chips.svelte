@@ -4,10 +4,16 @@
 	import FormGroup from '#lib/form/FormGroup.svelte';
 	import { iconCheck } from '#lib/icon/index.js';
 	import Button from '#lib/ui/Button.svelte';
+	import { rovingFocus } from '#lib/util/RovingFocus.js';
 
 	export interface ChipsProps {
-		/** Label text displayed above the chips */
+		/**
+		 * Label text displayed above the chips. It names the chip group (`aria-labelledby`); without
+		 * it, pass `ariaLabel` so the group still has an accessible name
+		 */
 		label?: string;
+		/** Accessible name for the chip group when there is no visible `label` */
+		ariaLabel?: string;
 		/** Visual style variant for chips */
 		variant?: ButtonVariant;
 		/** Visual style variant for selected/checked chips */
@@ -32,7 +38,11 @@
 		value?: string;
 		/** Selected values for multiple selection mode (bindable) */
 		values?: string[];
-		/** Allow selecting multiple chips */
+		/**
+		 * Allow selecting multiple chips. Multiple mode is a group of toggle buttons
+		 * (`aria-pressed`), each its own Tab stop. Single mode is a radio group: one Tab stop, the
+		 * arrow keys / Home / End move the selection
+		 */
 		multiple?: boolean;
 		/** Allow deselecting the current selection */
 		deselectable?: boolean;
@@ -44,6 +54,7 @@
 
 	let {
 		label = '',
+		ariaLabel = undefined,
 		variant = undefined,
 		selectedVariant = undefined,
 		deselectedVariant = undefined,
@@ -62,8 +73,10 @@
 		onchange = undefined
 	}: ChipsProps = $props();
 
-	const nonce = Math.random().toString(36).substring(2, 15);
-	const randomName = $derived(label + nonce);
+	const uid = $props.id();
+	const labelId = `${uid}-label`;
+	const errorId = `${uid}-error`;
+	const hasError = $derived(showError && !!errorText);
 
 	function handleChange(option: ComboBoxItem) {
 		if (!multiple) {
@@ -87,13 +100,22 @@
 </script>
 
 <div class="radio-container {containerClass}">
-	<FormGroup {label} class={classes} {required} {tooltipLocation}>
+	<FormGroup id={uid} labelFor={false} {label} class={classes} {required} {tooltipLocation}>
+		<!-- Single mode is a radio group with a roving Tab stop; multiple mode is a group of
+		     toggle buttons, each its own Tab stop (the action manages no items then) -->
 		<div
 			class="
         radio-options
         {required ? 'radio-required' : ''}
 		{showError ? 'error' : ''}
         {disabled ? 'disabled' : ''}"
+			role={multiple ? 'group' : 'radiogroup'}
+			aria-labelledby={label ? labelId : undefined}
+			aria-label={label ? undefined : ariaLabel}
+			aria-required={!multiple && required ? 'true' : undefined}
+			aria-invalid={showError ? 'true' : undefined}
+			aria-describedby={hasError ? errorId : undefined}
+			use:rovingFocus={{ items: multiple ? '' : '[role="radio"]', activateOnFocus: true }}
 		>
 			{#each options as option}
 				{@const checked = multiple ? values.includes(option.value) : option.value === value}
@@ -104,32 +126,25 @@
 						? deselectedVariant
 						: variant}
 				<div class="flex">
-					{#if checked}
-						<Button
-							class="chip checked"
-							{disabled}
-							onclick={() => handleChange(option)}
-							svg={iconCheck}
-							iconSize={'1rem'}
-							variant={chipVariant}
-						>
-							{option.label}
-						</Button>
-					{:else}
-						<Button
-							class="chip"
-							{disabled}
-							onclick={() => handleChange(option)}
-							variant={chipVariant}
-						>
-							{option.label}
-						</Button>
-					{/if}
+					<!-- One element for both states, so it keeps keyboard focus when toggled -->
+					<Button
+						class={checked ? 'chip checked' : 'chip'}
+						{disabled}
+						onclick={() => handleChange(option)}
+						svg={checked ? iconCheck : undefined}
+						iconSize={'1rem'}
+						variant={chipVariant}
+						role={multiple ? undefined : 'radio'}
+						aria-checked={multiple ? undefined : checked}
+						aria-pressed={multiple ? checked : undefined}
+					>
+						{option.label}
+					</Button>
 				</div>
 			{/each}
 		</div>
-		{#if showError && errorText}
-			<div class="error-text">{errorText}</div>
+		{#if hasError}
+			<div class="error-text" id={errorId}>{errorText}</div>
 		{/if}
 	</FormGroup>
 </div>

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Editor } from '@tiptap/core';
-	import ToolbarButton from './ToolbarButton.svelte';
+	import ToolbarButton, { trackEditor } from './ToolbarButton.svelte';
 	import { iconPalette } from '#lib/icon/index.js';
 
 	export interface ColorSwatch {
@@ -45,9 +45,46 @@
 		return resolved;
 	};
 
+	const commonColors: ColorSwatch[] = [
+		{ value: '#000000', label: 'Black' },
+		{ value: '#495057', label: 'Gray' },
+		{ value: '#fa5252', label: 'Red' },
+		{ value: '#ff922b', label: 'Orange' },
+		{ value: '#fcc419', label: 'Yellow' },
+		{ value: '#51cf66', label: 'Green' },
+		{ value: '#22b8cf', label: 'Cyan' },
+		{ value: '#228be6', label: 'Blue' },
+		{ value: '#9775fa', label: 'Purple' },
+		{ value: '#f06595', label: 'Pink' }
+	];
+
+	const uid = $props.id();
+
 	let showColorPicker = $state(false);
+	let wrapperElement: HTMLDivElement | undefined = $state();
 	let colorPickerElement: HTMLDivElement | undefined = $state();
 	let selectedColor = $state('#000000');
+
+	/** Normalise a colour string so `#FA5252` and `rgb(1, 2, 3)` / `rgb(1,2,3)` compare equal */
+	const normalizeColor = (color: string | undefined) =>
+		(color ?? '').replace(/\s+/g, '').toLowerCase();
+
+	/** Text colour of the current selection, kept in sync with the editor */
+	const currentColor = $derived.by(() => {
+		if (!showColorPicker) return '';
+		return normalizeColor(trackEditor(editor).getAttributes('textStyle')?.color);
+	});
+
+	const isCurrent = (color: string) =>
+		currentColor !== '' && normalizeColor(resolveColor(color)) === currentColor;
+
+	const getTrigger = () =>
+		wrapperElement?.querySelector<HTMLButtonElement>(':scope > .toolbar-button') ?? undefined;
+
+	const closeColorPicker = (returnFocus: boolean) => {
+		showColorPicker = false;
+		if (returnFocus) getTrigger()?.focus();
+	};
 
 	const toggleColorPicker = () => {
 		const currentColor = editor.getAttributes('textStyle')?.color;
@@ -57,10 +94,42 @@
 		showColorPicker = !showColorPicker;
 	};
 
-	const applyColor = (color: string) => {
+	/**
+	 * Applies a colour. A mouse click returns focus to the editor as before; a keyboard
+	 * activation (click with `detail === 0`) keeps focus on the swatch so the picker stays usable.
+	 */
+	const applyColor = (color: string, event?: MouseEvent) => {
 		const resolved = resolveColor(color);
-		editor.chain().focus().setColor(resolved).run();
+		const keepFocus = event !== undefined && event.detail === 0;
+		const chain = editor.chain();
+		(keepFocus ? chain : chain.focus()).setColor(resolved).run();
 		selectedColor = resolved;
+	};
+
+	// Move focus into the picker when it opens
+	$effect(() => {
+		if (showColorPicker && colorPickerElement) {
+			colorPickerElement.querySelector<HTMLButtonElement>('.color-preset')?.focus();
+		}
+	});
+
+	// Close on a pointer press outside the button and picker
+	$effect(() => {
+		if (!showColorPicker) return;
+		const onPointerDown = (event: PointerEvent) => {
+			const target = event.target as Node | null;
+			if (target && wrapperElement?.contains(target)) return;
+			closeColorPicker(false);
+		};
+		document.addEventListener('pointerdown', onPointerDown, true);
+		return () => document.removeEventListener('pointerdown', onPointerDown, true);
+	});
+
+	const onKeydown = (event: KeyboardEvent) => {
+		if (!showColorPicker || event.key !== 'Escape' || event.defaultPrevented) return;
+		event.preventDefault();
+		event.stopPropagation();
+		closeColorPicker(true);
 	};
 
 	const removeColor = () => {
@@ -69,114 +138,54 @@
 	};
 </script>
 
-<div style="position: relative; display: inline-block;">
+{#snippet swatchButton(swatch: ColorSwatch)}
+	<button
+		type="button"
+		class="color-preset"
+		style="background: {swatch.value}"
+		onclick={(e) => applyColor(swatch.value, e)}
+		title={swatch.label}
+		aria-label={swatch.label}
+		aria-pressed={isCurrent(swatch.value)}
+	></button>
+{/snippet}
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+	style="position: relative; display: inline-block;"
+	bind:this={wrapperElement}
+	onkeydown={onKeydown}
+>
 	<ToolbarButton
 		icon={iconPalette}
 		title="Text Color"
 		active={showColorPicker}
+		expanded={showColorPicker}
+		haspopup="dialog"
 		onclick={toggleColorPicker}
 	/>
 
 	{#if showColorPicker}
-		<div class="color-picker-dropdown" bind:this={colorPickerElement}>
+		<div
+			class="color-picker-dropdown"
+			role="dialog"
+			aria-label="Text Color"
+			bind:this={colorPickerElement}
+		>
 			<!-- Brand Colors Section -->
-			<div class="color-section-title">Brand Colors</div>
-			<div class="color-preset-grid">
+			<div class="color-section-title" id="{uid}-brand">Brand Colors</div>
+			<div class="color-preset-grid" role="group" aria-labelledby="{uid}-brand">
 				{#each brandColors as swatch}
-					<button
-						type="button"
-						class="color-preset"
-						style="background: {swatch.value}"
-						onclick={() => applyColor(swatch.value)}
-						title={swatch.label}
-						aria-label={swatch.label}
-					></button>
+					{@render swatchButton(swatch)}
 				{/each}
 			</div>
 
 			<!-- Common Colors Section -->
-			<div class="color-section-title">Common Colors</div>
-			<div class="color-preset-grid">
-				<button
-					type="button"
-					class="color-preset"
-					style="background: #000000"
-					onclick={() => applyColor('#000000')}
-					title="Black"
-					aria-label="Black"
-				></button>
-				<button
-					type="button"
-					class="color-preset"
-					style="background: #495057"
-					onclick={() => applyColor('#495057')}
-					title="Gray"
-					aria-label="Gray"
-				></button>
-				<button
-					type="button"
-					class="color-preset"
-					style="background: #fa5252"
-					onclick={() => applyColor('#fa5252')}
-					title="Red"
-					aria-label="Red"
-				></button>
-				<button
-					type="button"
-					class="color-preset"
-					style="background: #ff922b"
-					onclick={() => applyColor('#ff922b')}
-					title="Orange"
-					aria-label="Orange"
-				></button>
-				<button
-					type="button"
-					class="color-preset"
-					style="background: #fcc419"
-					onclick={() => applyColor('#fcc419')}
-					title="Yellow"
-					aria-label="Yellow"
-				></button>
-				<button
-					type="button"
-					class="color-preset"
-					style="background: #51cf66"
-					onclick={() => applyColor('#51cf66')}
-					title="Green"
-					aria-label="Green"
-				></button>
-				<button
-					type="button"
-					class="color-preset"
-					style="background: #22b8cf"
-					onclick={() => applyColor('#22b8cf')}
-					title="Cyan"
-					aria-label="Cyan"
-				></button>
-				<button
-					type="button"
-					class="color-preset"
-					style="background: #228be6"
-					onclick={() => applyColor('#228be6')}
-					title="Blue"
-					aria-label="Blue"
-				></button>
-				<button
-					type="button"
-					class="color-preset"
-					style="background: #9775fa"
-					onclick={() => applyColor('#9775fa')}
-					title="Purple"
-					aria-label="Purple"
-				></button>
-				<button
-					type="button"
-					class="color-preset"
-					style="background: #f06595"
-					onclick={() => applyColor('#f06595')}
-					title="Pink"
-					aria-label="Pink"
-				></button>
+			<div class="color-section-title" id="{uid}-common">Common Colors</div>
+			<div class="color-preset-grid" role="group" aria-labelledby="{uid}-common">
+				{#each commonColors as swatch}
+					{@render swatchButton(swatch)}
+				{/each}
 			</div>
 			<div class="color-input-row">
 				<input

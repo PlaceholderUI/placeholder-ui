@@ -3,8 +3,31 @@
 	import Icon from '#lib/icon/Icon.svelte';
 	import loaderSvg from '#lib/icon/loader.svg?raw';
 
+	/**
+	 * A spinner with a `role="status"` label that screen readers announce once it is shown.
+	 *
+	 * The overlay (the default, without `inline`) only blocks the pointer. Content underneath can
+	 * still be reached and used with the keyboard, and assistive technology isn't told it is
+	 * loading. Mark the covered container yourself while the loader is shown:
+	 *
+	 * ```svelte
+	 * <div style="position: relative">
+	 * 	<div aria-busy={loading} inert={loading}>...content...</div>
+	 * 	{#if loading}<Loader />{/if}
+	 * </div>
+	 * ```
+	 *
+	 * `aria-busy="true"` tells screen readers the region is updating. Add `inert` too when the
+	 * content must not be used while it loads. `inert` also hides everything inside it from screen
+	 * readers, so keep the Loader outside the inert element (as above) or its label won't be
+	 * announced.
+	 */
 	export interface LoaderProps {
-		/** Render inline instead of as an overlay covering the nearest positioned ancestor */
+		/**
+		 * Render inline instead of as an overlay covering the nearest positioned ancestor. The
+		 * overlay doesn't stop keyboard use of what it covers: set `aria-busy` (and `inert` if
+		 * needed) on that container, as described on `LoaderProps`.
+		 */
 		inline?: boolean;
 		/** Custom size for the loader icon */
 		sizeOverride?: string;

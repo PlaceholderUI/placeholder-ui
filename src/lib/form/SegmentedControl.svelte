@@ -1,17 +1,23 @@
 <script lang="ts">
 	import type { ComboBoxItem } from '#lib/models/ComboBoxItem.js';
 	import FormGroup from '#lib/form/FormGroup.svelte';
+	import { rovingFocus } from '#lib/util/RovingFocus.js';
 	import { onMount } from 'svelte';
 
 	export type SegmentedControlSize = 'default' | 'lg';
 
 	export interface SegmentedControlProps {
-		/** Available segment options */
+		/** Available segment options. Options with `disabled` are shown but can't be selected */
 		options: ComboBoxItem[];
 		/** Currently selected value (bindable) */
 		value?: any;
-		/** Label text displayed above the control */
+		/** Label text displayed above the control; it also names the radio group */
 		label?: string;
+		/**
+		 * Accessible name for the radio group, for use without a visible `label` (e.g. a
+		 * toolbar control). When set it replaces the visible label as the group's name
+		 */
+		ariaLabel?: string;
 		/** Visual size: 'default' (sized to match Textbox/Select) or 'lg' */
 		size?: SegmentedControlSize;
 		/** Callback when selection changes */
@@ -22,9 +28,12 @@
 		options,
 		value = $bindable(),
 		label,
+		ariaLabel,
 		size = 'default',
 		onchange
 	}: SegmentedControlProps = $props();
+
+	const uid = $props.id();
 
 	let containerRef = $state<HTMLDivElement>();
 	let buttonElements = $state<HTMLButtonElement[]>([]);
@@ -71,10 +80,10 @@
 		}
 	});
 
-	// Initialize value if undefined using effect
+	// Initialize value if undefined using effect (the first enabled option, if there is one)
 	$effect(() => {
 		if (value === undefined && options && options.length > 0) {
-			value = options[0].value;
+			value = (options.find((option) => !option.disabled) ?? options[0]).value;
 		}
 	});
 
@@ -109,19 +118,32 @@
 	}
 
 	function setValue(newValue: any) {
+		if (options.find((option) => option.value === newValue)?.disabled) return;
 		value = newValue;
 		onchange?.(value);
 	}
 </script>
 
 {#snippet control()}
-	<div class="segmented-control {size === 'lg' ? 'large' : ''}" bind:this={containerRef}>
+	<!-- Radio group semantics: one Tab stop, arrow keys / Home / End move and select
+	     (rovingFocus owns the items' tabindex) -->
+	<div
+		class="segmented-control {size === 'lg' ? 'large' : ''}"
+		bind:this={containerRef}
+		role="radiogroup"
+		aria-label={ariaLabel || undefined}
+		aria-labelledby={!ariaLabel && label ? `${uid}-label` : undefined}
+		use:rovingFocus={{ items: '[role="radio"]', activateOnFocus: true }}
+	>
 		<div class="segmented-control-background" style={backgroundStyle}></div>
 		{#each options as option, index}
 			{@const isSelected = option.value === value}
 
 			<button
 				type="button"
+				role="radio"
+				aria-checked={isSelected}
+				disabled={option.disabled}
 				bind:this={buttonElements[index]}
 				class="segmented-control-item {isSelected ? 'selected' : ''}"
 				onclick={() => setValue(option.value)}
@@ -133,7 +155,7 @@
 {/snippet}
 
 {#if label}
-	<FormGroup {label}>
+	<FormGroup {label} id={uid} labelFor={false}>
 		<div class="segmented-control-container">
 			{@render control()}
 		</div>
@@ -189,6 +211,15 @@
 		color: #111827;
 	}
 
+	.segmented-control-item:disabled {
+		cursor: not-allowed;
+		opacity: 0.5;
+	}
+
+	.segmented-control-item:disabled:hover {
+		color: #6b7280;
+	}
+
 	/* Large size */
 	.segmented-control.large {
 		padding: 0.25rem;
@@ -212,6 +243,10 @@
 
 	:global(.dark) .segmented-control-item:hover {
 		color: #d1d5db;
+	}
+
+	:global(.dark) .segmented-control-item:disabled:hover {
+		color: #9ca3af;
 	}
 
 	:global(.dark) .segmented-control-item.selected {

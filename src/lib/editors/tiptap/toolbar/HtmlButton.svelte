@@ -7,6 +7,7 @@
 	import { themeState } from '#lib/theme.svelte.js';
 
 	interface Props {
+		/** The TipTap editor whose content the HTML view shows and replaces */
 		editor: Editor;
 	}
 
@@ -54,7 +55,13 @@
 	};
 </script>
 
-<ToolbarButton icon={iconCode} title="Edit HTML" onclick={openHtmlEditor} />
+<ToolbarButton
+	icon={iconCode}
+	title="Edit HTML"
+	haspopup="dialog"
+	expanded={showDialog}
+	onclick={openHtmlEditor}
+/>
 
 <Dialog bind:show={showDialog} title="Edit HTML" size="full" preventOverflow={false}>
 	<div class="html-editor-container">
@@ -63,6 +70,7 @@
 				bind:this={codeMirrorRef}
 				value={htmlContent}
 				language="html"
+				ariaLabel="HTML source"
 				theme={themeState.isDarkMode ? 'dark' : 'light'}
 				height="100%"
 			/>

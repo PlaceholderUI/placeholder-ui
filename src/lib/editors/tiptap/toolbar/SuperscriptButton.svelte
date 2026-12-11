@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Editor } from '@tiptap/core';
-	import ToolbarButton from './ToolbarButton.svelte';
+	import ToolbarButton, { trackEditor } from './ToolbarButton.svelte';
 	import { iconSuperscript } from '#lib/icon/index.js';
 
 	interface Props {
@@ -13,6 +13,6 @@
 <ToolbarButton
 	icon={iconSuperscript}
 	title="Superscript"
-	active={editor.isActive('superscript')}
+	pressed={trackEditor(editor).isActive('superscript')}
 	onclick={() => editor.chain().focus().toggleSuperscript().run()}
 />

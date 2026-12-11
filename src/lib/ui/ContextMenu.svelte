@@ -19,7 +19,11 @@
 		danger?: boolean;
 		/** Render a divider instead of a clickable row. */
 		separator?: boolean;
-		/** Right-aligned shortcut hint (e.g. `⌘C`, `Del`). Purely visual. */
+		/**
+		 * Right-aligned shortcut hint (e.g. `⌘C`, `Ctrl+Shift+K`, `Del`). It does not bind the key.
+		 * When it can be read as a key combination it is exposed as the item's `aria-keyshortcuts`
+		 * (`Meta+C`) instead of being read as part of the item's name.
+		 */
 		shortcut?: string;
 		/** Nested submenu items — opens on hover, click, Enter/Space or ArrowRight. */
 		children?: ContextMenuItem[];
@@ -49,8 +53,19 @@
 		searchable?: boolean;
 		/** Placeholder and accessible name of the search field. */
 		searchPlaceholder?: string;
-		/** Shown when the search matches nothing. */
+		/** Shown when the search matches nothing, and announced to screen readers. */
 		noResultsText?: string;
+		/**
+		 * Announced to screen readers when the search matches something. Default
+		 * `1 result` / `N results`.
+		 */
+		resultsText?: (count: number) => string;
+		/**
+		 * Accessible name of the menu. Without it, a menu with an `anchor` is named by the anchor
+		 * (through its id, which is added if it has none); a menu opened at `x`/`y` has no name,
+		 * so pass one there (e.g. `Actions for report.pdf`).
+		 */
+		label?: string;
 		/** Additional CSS classes on the menu container. */
 		class?: string;
 		/** Fires whenever the menu closes (dismissed or item chosen). */
@@ -93,6 +108,8 @@
 		searchable = false,
 		searchPlaceholder = 'Search…',
 		noResultsText = 'No matches',
+		resultsText = (count: number) => (count === 1 ? '1 result' : `${count} results`),
+		label,
 		class: classes = '',
 		onClose
 	}: ContextMenuProps = $props();
@@ -106,10 +123,45 @@
 	let posY = $state(0);
 	let placed = $state(false);
 	let query = $state('');
+	let searchFocused = $state(false);
+
+	let filtering = $derived(searchable && query.trim() !== '');
 
 	let visibleItems = $derived.by(() => {
 		const q = query.trim().toLowerCase();
 		return searchable && q ? searchItems(items, q) : items;
+	});
+
+	/** The item Enter in the search field chooses: the first enabled leaf among the matches. */
+	let enterIndex = $derived(
+		filtering
+			? visibleItems.findIndex((i) => !i.disabled && !i.separator && !i.children?.length)
+			: -1
+	);
+
+	/** Highlighted (and set as the search field's active descendant) while the field has focus. */
+	let activeIndex = $derived(searchFocused && enterIndex >= 0 ? enterIndex : null);
+
+	/** Read out by the visually hidden status region next to the search field. */
+	let statusText = $derived(
+		filtering ? (visibleItems.length ? resultsText(visibleItems.length) : noResultsText) : ''
+	);
+
+	// The anchor names the menu (aria-labelledby). Give it an id while open if it has none.
+	let anchorId = $state<string | undefined>(undefined);
+	$effect(() => {
+		if (!open || !anchor) return;
+		const node = anchor;
+		if (node.id) {
+			anchorId = node.id;
+			return () => (anchorId = undefined);
+		}
+		node.id = `${menuId}-anchor`;
+		anchorId = node.id;
+		return () => {
+			if (node.id === `${menuId}-anchor`) node.removeAttribute('id');
+			anchorId = undefined;
+		};
 	});
 
 	function close() {
@@ -147,9 +199,10 @@
 			event.preventDefault();
 			topItems()[0]?.focus({ preventScroll: true });
 		} else if (event.key === 'Enter') {
+			// Chooses the highlighted first match (only while a search is typed).
 			event.preventDefault();
-			const first = visibleItems.find((i) => !i.disabled && !i.separator && !i.children?.length);
-			if (first) handleSelect(first);
+			const first = visibleItems[enterIndex];
+			if (enterIndex >= 0 && first) handleSelect(first);
 		}
 	}
 
@@ -227,6 +280,9 @@
 {#snippet menuContent()}
 	<ContextMenuList
 		id={menuId}
+		label={label || undefined}
+		labelledby={label ? undefined : anchorId}
+		{activeIndex}
 		items={visibleItems}
 		onSelect={handleSelect}
 		{minWidth}
@@ -248,8 +304,12 @@
 			placeholder={searchPlaceholder}
 			aria-label={searchPlaceholder}
 			aria-controls={menuId}
+			aria-activedescendant={activeIndex !== null ? `${menuId}-item-${activeIndex}` : undefined}
 			onkeydown={onSearchKey}
+			onfocus={() => (searchFocused = true)}
+			onblur={() => (searchFocused = false)}
 		/>
+		<div class="sr-only" role="status">{statusText}</div>
 	</div>
 {/snippet}
 

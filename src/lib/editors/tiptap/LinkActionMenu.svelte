@@ -9,9 +9,12 @@
 		iconTrash,
 		iconX
 	} from '#lib/icon/index.js';
+	import { rovingFocus } from '#lib/util/RovingFocus.js';
 
 	interface Props {
+		/** The TipTap editor whose current link this menu shows and edits. */
 		editor: Editor;
+		/** When false, the link can only be opened, not edited or removed. */
 		editable?: boolean;
 	}
 
@@ -23,6 +26,9 @@
 	let draftHref = $state('');
 	let draftOpenInNewTab = $state(false);
 	let linkInputElement: HTMLInputElement | undefined = $state();
+
+	/** The edit form (URL field, buttons, checkbox) is a plain group; the actions are a toolbar. */
+	let showEditor = $derived(isEditing && editable);
 
 	function refreshLinkState() {
 		const attrs = editor.getAttributes('link') as {
@@ -130,22 +136,40 @@
 	});
 </script>
 
-<div class="link-action-menu">
-	{#if isEditing && editable}
+<div
+	class="link-action-menu"
+	role={showEditor ? 'group' : 'toolbar'}
+	aria-label={showEditor ? 'Edit link' : 'Link'}
+	use:rovingFocus={{ items: showEditor ? '' : 'button', activeSelector: '' }}
+>
+	{#if showEditor}
 		<div class="link-edit-row">
 			<input
 				bind:this={linkInputElement}
 				bind:value={draftHref}
 				class="link-input"
 				onkeydown={handleEditKeydown}
+				aria-label="Link URL"
 				placeholder="Enter URL"
 				type="text"
 			/>
-			<button class="link-icon-button primary" onclick={applyLink} title="Apply" type="button">
-				<Icon svg={iconCheck} size="1rem" />
+			<button
+				class="link-icon-button primary"
+				onclick={applyLink}
+				aria-label="Apply link"
+				title="Apply link"
+				type="button"
+			>
+				<Icon svg={iconCheck} size="1rem" label="" />
 			</button>
-			<button class="link-icon-button" onclick={cancelEditing} title="Cancel" type="button">
-				<Icon svg={iconX} size="1rem" />
+			<button
+				class="link-icon-button"
+				onclick={cancelEditing}
+				aria-label="Cancel"
+				title="Cancel"
+				type="button"
+			>
+				<Icon svg={iconX} size="1rem" label="" />
 			</button>
 		</div>
 		<label class="link-checkbox-label">
@@ -156,20 +180,33 @@
 		<button class="link-url" onclick={openLink} title={href} type="button">
 			{href}
 		</button>
-		<button class="link-icon-button primary" onclick={openLink} title="Open link" type="button">
-			<Icon svg={iconExternalLink} size="1rem" />
+		<button
+			class="link-icon-button primary"
+			onclick={openLink}
+			aria-label="Open link"
+			title="Open link"
+			type="button"
+		>
+			<Icon svg={iconExternalLink} size="1rem" label="" />
 		</button>
 		{#if editable}
-			<button class="link-icon-button" onclick={startEditing} title="Edit link" type="button">
-				<Icon svg={iconEdit} size="1rem" />
+			<button
+				class="link-icon-button"
+				onclick={startEditing}
+				aria-label="Edit link"
+				title="Edit link"
+				type="button"
+			>
+				<Icon svg={iconEdit} size="1rem" label="" />
 			</button>
 			<button
 				class="link-icon-button danger"
 				onclick={removeLink}
+				aria-label="Remove link"
 				title="Remove link"
 				type="button"
 			>
-				<Icon svg={iconTrash} size="1rem" />
+				<Icon svg={iconTrash} size="1rem" label="" />
 			</button>
 		{/if}
 	{/if}

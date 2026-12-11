@@ -62,7 +62,10 @@
 
 <div class="vstack">
 	<Paper title="Kanban board — move cards between columns">
-		<p class="muted">Drag by the grip. Drop into any column, including an empty one.</p>
+		<p class="muted">
+			Drag by the grip, or focus it and press Space: arrow keys move the card within and between
+			columns, Space drops it and Escape puts it back. Drop into any column, including an empty one.
+		</p>
 		<div class="board">
 			{#each board as column (column.id)}
 				<div class="column">
@@ -73,6 +76,7 @@
 					<MultiSortable
 						bind:items={column.cards}
 						group="kanban"
+						label={column.title}
 						getKey={(c) => c.id}
 						handle=".grip"
 						class="column-body"
@@ -110,7 +114,13 @@
 		<div class="transfer">
 			<div class="transfer-col">
 				<div class="column-head"><span>Available</span></div>
-				<MultiSortable bind:items={available} group="perms" getKey={(p) => p} class="perm-body">
+				<MultiSortable
+					bind:items={available}
+					group="perms"
+					label="Available"
+					getKey={(p) => p}
+					class="perm-body"
+				>
 					{#snippet children(perm)}
 						<span class="perm">{perm}</span>
 					{/snippet}
@@ -124,6 +134,7 @@
 				<MultiSortable
 					bind:items={granted}
 					group="perms"
+					label="Granted"
 					getKey={(p) => p}
 					canReceive={(p) => p !== 'Admin'}
 					class="perm-body"
@@ -167,6 +178,14 @@
 			<li>
 				Dragging near the edge of a scrolling container (or the page) scrolls it; turn it off with
 				<code>autoScroll={'{false}'}</code>.
+			</li>
+			<li>
+				Keyboard: each item (or its <code>handle</code>) is focusable. Space or Enter picks it up,
+				arrow keys along the list (and Home/End) move it, arrow keys across the list move it to the
+				previous or next list of the group that accepts it, Space or Enter drops it and Escape
+				returns it to where it started. Each move is announced to screen readers; set
+				<code>label</code>
+				to name the list and <code>itemLabel</code> to name items in those announcements.
 			</li>
 			<li>
 				For single-list reordering only, use <code>Sortable</code> instead.

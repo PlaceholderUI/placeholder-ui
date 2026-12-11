@@ -42,11 +42,18 @@
 		selectedDate
 	}: TimePickerProps = $props();
 
+	const uid = $props.id();
+	const labelId = `${uid}-label`;
+
 	let time: dayjs.Dayjs = $derived(value ? dayjs(value, ['HH:mm:ss', 'HH:mm']) : dayjs());
 
 	let amPm: 'am' | 'pm' = $derived(time.hour() >= 12 ? 'pm' : 'am');
 	let hours: number = $derived(time.hour() % 12 == 0 ? 12 : time.hour() % 12);
 	let minutes: number = $derived(time.minute());
+
+	/** Visible and spoken names of the current period and the one the toggle switches to */
+	let periodLabel = $derived(amPm === 'am' ? 'AM' : 'PM');
+	let otherPeriodLabel = $derived(amPm === 'am' ? 'PM' : 'AM');
 
 	// Calculate time constraints based on selected date
 	const isMinDateSelected = $derived(
@@ -160,11 +167,18 @@
 </script>
 
 <div class="element-container {rounded && 'rounded'} {containerClass}">
-	<div class="mb-1">{label}</div>
-	<div class="d-flex justify-content-between align-items-center">
+	<div class="mb-1" id={labelId}>{label}</div>
+	<div
+		class="d-flex justify-content-between align-items-center"
+		role="group"
+		aria-labelledby={label ? labelId : undefined}
+		aria-label={label ? undefined : 'Time'}
+	>
 		<div class="time-container d-flex justify-content-between align-items-center flex-grow-1 gap-1">
 			<Number
 				{disabled}
+				{required}
+				aria-label="Hours"
 				bind:value={hours}
 				min={minHour}
 				max={maxHour}
@@ -172,9 +186,11 @@
 					UpdateTime();
 				}}
 			/>
-			:
+			<span aria-hidden="true">:</span>
 			<Number
 				{disabled}
+				{required}
+				aria-label="Minutes"
 				bind:value={minutes}
 				min={minMinute}
 				max={maxMinute}
@@ -186,13 +202,14 @@
 		<div class="am-pm-container">
 			<Button
 				disabled={isAmPmDisabled}
+				ariaLabel={`Period ${periodLabel}, switch to ${otherPeriodLabel}`}
 				onclick={() => {
 					amPm = amPm === 'am' ? 'pm' : 'am';
 					UpdateTime();
 				}}
 				variant={themeState.isDarkMode ? 'accent' : 'primary'}
 			>
-				{amPm.toUpperCase()}
+				{periodLabel}
 			</Button>
 		</div>
 	</div>

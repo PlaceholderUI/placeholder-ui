@@ -433,6 +433,7 @@
 							<ActionIcon
 								svg={iconHamburger}
 								variant="secondary-subtle"
+								ariaLabel={collapsed ? 'Expand sidenav' : 'Collapse sidenav'}
 								onclick={() => (collapsed = !collapsed)}
 							/>
 						</div>
@@ -463,6 +464,8 @@
 						svg={iconHamburger}
 						variant="secondary-subtle"
 						size="1.5rem"
+						ariaLabel="Open navigation drawer"
+						aria-expanded={mobileOpen}
 						onclick={() => (mobileOpen = true)}
 					/>
 					<span class="responsive-label">Click to preview mobile drawer</span>
@@ -712,6 +715,18 @@
 						<td><code>'left' | 'right'</code></td>
 						<td><code>'left'</code></td>
 						<td>Which side the mobile drawer opens from</td>
+					</tr>
+					<tr>
+						<td><code>navLabel</code></td>
+						<td><code>string</code></td>
+						<td><code>'Main'</code></td>
+						<td>Accessible name of the main navigation landmark</td>
+					</tr>
+					<tr>
+						<td><code>bottomNavLabel</code></td>
+						<td><code>string</code></td>
+						<td><code>'Secondary'</code></td>
+						<td>Accessible name of the bottom navigation landmark</td>
 					</tr>
 				</tbody>
 			</table>

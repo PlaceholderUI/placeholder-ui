@@ -9,6 +9,8 @@
 	let disabledOffSwitch = false;
 	let disabledOnSwitch = true;
 	let errorSwitch = false;
+	let tooltipSwitch = false;
+	let iconOnlySwitch = false;
 
 	// Label position example state
 	let positionRight = true;
@@ -88,11 +90,22 @@
 					errorText="This setting must be enabled"
 					bind:checked={errorSwitch}
 				/>
+				<Switch
+					label="Switch with Tooltip"
+					tooltipText="The info button is focusable, so keyboard users can open this tooltip"
+					bind:checked={tooltipSwitch}
+				/>
+				<div class="inline-row">
+					<span aria-hidden="true">Mute</span>
+					<Switch ariaLabel="Mute notifications" bind:checked={iconOnlySwitch} />
+				</div>
 			</div>
 			<div class="switch-info">
 				<strong>State Values:</strong>
 				<p>Required: {requiredSwitch ? 'ON' : 'OFF'}</p>
 				<p>Error: {errorSwitch ? 'ON' : 'OFF'}</p>
+				<p>Tooltip: {tooltipSwitch ? 'ON' : 'OFF'}</p>
+				<p>No visible label (<code>ariaLabel</code>): {iconOnlySwitch ? 'ON' : 'OFF'}</p>
 				<p>Disabled (Off): {disabledOffSwitch ? 'ON' : 'OFF'}</p>
 				<p>Disabled (On): {disabledOnSwitch ? 'ON' : 'OFF'}</p>
 			</div>
@@ -104,7 +117,12 @@
 			<div class="switch-section">
 				<Switch label="Label on the right (default)" bind:checked={positionRight} />
 				<Switch label="Label on the left" labelPosition="left" bind:checked={positionLeft} />
-				<Switch label="Label on top" labelPosition="top" bind:checked={positionTop} />
+				<Switch
+					label="Label on top"
+					labelPosition="top"
+					tooltipText="Top labels match the other form fields"
+					bind:checked={positionTop}
+				/>
 			</div>
 			<div class="switch-info">
 				<p><code>right</code> sits inline like a checkbox.</p>
@@ -156,6 +174,7 @@
 				<Switch
 					label="Two-Factor Authentication"
 					labelPosition="left"
+					tooltipText="Asks for a code from your authenticator app when you sign in"
 					bind:checked={twoFactorAuth}
 					onchange={handleTwoFactorChange}
 				/>
@@ -250,7 +269,11 @@
 			<ul>
 				<li><strong>Smooth animations:</strong> Fluid toggle animation with CSS transitions</li>
 				<li><strong>Theme support:</strong> Colors adapt to light/dark mode (primary/accent)</li>
-				<li><strong>Accessibility:</strong> ARIA switch role with proper labeling</li>
+				<li>
+					<strong>Accessibility:</strong> ARIA switch role with proper labeling; required, error
+					text and tooltips are exposed to screen readers. Pass <code>ariaLabel</code> when there is no
+					visible label
+				</li>
 				<li><strong>Keyboard navigation:</strong> Space bar and Enter key support</li>
 				<li><strong>Required field support:</strong> Visual indicator for required switches</li>
 				<li><strong>Error states:</strong> Display error styling when needed</li>
@@ -292,6 +315,13 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.75rem;
+	}
+
+	.inline-row {
+		display: flex;
+		align-items: center;
+		gap: 0.625rem;
+		color: var(--text-color);
 	}
 
 	.switch-info {

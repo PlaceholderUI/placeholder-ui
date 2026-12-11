@@ -7,6 +7,8 @@
 	let showAlert = $state(true);
 	let showDismissibleAlert = $state(true);
 	let alertCount = $state(0);
+	let saveError = $state(false);
+	let saveCount = $state(0);
 
 	function toggleAlert() {
 		showAlert = !showAlert;
@@ -18,6 +20,15 @@
 
 	function incrementAlert() {
 		alertCount++;
+	}
+
+	function failSave() {
+		saveError = true;
+	}
+
+	function save() {
+		saveError = false;
+		saveCount++;
 	}
 </script>
 
@@ -115,6 +126,33 @@
 		</div>
 	</Paper>
 
+	<Paper title="Announced Alerts">
+		<div class="vstack">
+			<p class="note">
+				Alerts that appear or change while the page is open need a live-region <code>role</code>
+				so screen readers announce them. Use <code>role="alert"</code> for errors and
+				<code>role="status"</code> for confirmations. Warning and danger alerts also start with
+				hidden "Warning:" / "Error:" text; change it with <code>severityLabel</code>.
+			</p>
+			<div class="row">
+				<Button onclick={failSave} variant="secondary">Save with error</Button>
+				<Button onclick={save} variant="accent">Save</Button>
+			</div>
+
+			{#if saveError}
+				<Alert title="Could not save" variant="danger" role="alert">
+					The server did not respond. Check your connection and try again.
+				</Alert>
+			{/if}
+
+			<Alert role="status">
+				{saveCount === 0
+					? 'No changes saved yet.'
+					: `Changes saved (${saveCount} time${saveCount === 1 ? '' : 's'}).`}
+			</Alert>
+		</div>
+	</Paper>
+
 	<Paper title="Custom Styling">
 		<Alert class="custom-alert" title="Custom Styled Alert">
 			You can apply custom classes to alerts for additional styling. This alert has a custom border
@@ -172,6 +210,11 @@
 
 	.guidelines li {
 		margin: 0.25rem 0;
+	}
+
+	.note {
+		margin: 0;
+		color: var(--text-muted);
 	}
 
 	.mt-2 {

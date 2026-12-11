@@ -39,6 +39,7 @@
 	import Checkbox from './Checkbox.svelte';
 	import { iconGripVertical, iconTrash } from '#lib/icon/index.js';
 	import FormGroup from './FormGroup.svelte';
+	import { announce } from '#lib/util/Announce.js';
 
 	let {
 		label = '',
@@ -56,13 +57,54 @@
 		onchange
 	}: ComboBoxItemBuilderProps = $props();
 
+	const uid = $props.id();
+
 	let effectiveLabelPlaceholder = $derived(labelPlaceholder ?? labelHeader);
 	let effectiveValuePlaceholder = $derived(valuePlaceholder ?? valueHeader);
 
 	let labelInputEl: HTMLInputElement | undefined = $state(undefined);
 	let itemLabelInputs: HTMLInputElement[] = $state([]);
 	let itemValueInputs: HTMLInputElement[] = $state([]);
-	let handleEls: HTMLElement[] = $state([]);
+	// Keyed by row id: index-bound refs are not updated yet right after a reorder, which sent
+	// focus to the wrong handle
+	let handleEls: Record<number, HTMLElement | null> = $state({});
+	let contentEl: HTMLElement | undefined = $state(undefined);
+
+	type Field = 'label' | 'value';
+
+	// Text typed into an item input that was rejected as a duplicate, keyed `${rowId}-${field}`.
+	// The input keeps showing it, so it is flagged invalid and described by an error message.
+	let duplicates: Record<string, string> = $state({});
+
+	function errorKey(rowId: number, field: Field): string {
+		return `${rowId}-${field}`;
+	}
+
+	function errorId(rowId: number, field: Field): string {
+		return `${uid}-${rowId}-${field}-error`;
+	}
+
+	function duplicateMessage(field: Field, text: string): string {
+		return `${field === 'label' ? labelHeader : valueHeader} "${text}" is already in use`;
+	}
+
+	function setDuplicate(index: number, field: Field, text: string) {
+		const key = errorKey(rows[index].id, field);
+		const isNew = !(key in duplicates);
+		duplicates[key] = text;
+		// Announce once when the field becomes invalid, not on every keystroke
+		if (isNew) announce(duplicateMessage(field, text));
+	}
+
+	function clearDuplicate(index: number, field: Field) {
+		const key = errorKey(rows[index].id, field);
+		if (key in duplicates) delete duplicates[key];
+	}
+
+	/** Name used for an item in accessible labels and announcements */
+	function itemName(item: ComboBoxItem, index: number): string {
+		return item.label || item.value || `row ${index + 1}`;
+	}
 
 	// Rows give each item a stable key, so inputs keep focus while editing and rows can animate
 	// when reordered. Edits replace the item object, so the items themselves can't be keys.
@@ -86,6 +128,7 @@
 				return;
 			}
 			rows = toRows(current, rows);
+			duplicates = {};
 		});
 	});
 
@@ -133,9 +176,13 @@
 		return items.some((item, i) => item.label === label && i !== excludeIndex);
 	}
 
-	function removeItem(index: number) {
+	async function removeItem(index: number) {
 		const removedItem = items[index];
+		const removedId = rows[index].id;
+		const removedName = itemName(removedItem, index);
 		setRows(rows.filter((_, i) => i !== index));
+		delete duplicates[errorKey(removedId, 'label')];
+		delete duplicates[errorKey(removedId, 'value')];
 
 		// Remove from defaults if it was selected and no remaining item shares the value
 		if (
@@ -146,6 +193,16 @@
 		}
 
 		notifyChange();
+		announce(`Removed ${removedName}`);
+
+		// The focused remove button is gone: move focus to the row that took its place (or the
+		// previous row, or the empty row when the list is now empty)
+		await tick();
+		const active = document.activeElement;
+		if (active && active !== document.body) return;
+		const buttons = contentEl?.querySelectorAll<HTMLElement>('.item-row .col-actions button');
+		const target = buttons?.length ? buttons[Math.min(index, buttons.length - 1)] : labelInputEl;
+		target?.focus();
 	}
 
 	function toggleDefault(value: string, checked: boolean) {
@@ -159,7 +216,11 @@
 
 	function updateItemLabel(index: number, label: string) {
 		// Don't allow duplicate labels
-		if (labelExists(label, index)) return;
+		if (labelExists(label, index)) {
+			setDuplicate(index, 'label', label);
+			return;
+		}
+		clearDuplicate(index, 'label');
 
 		const currentItem = items[index];
 
@@ -170,6 +231,8 @@
 		if (wasInSync && (allowDuplicateValues || !valueExists(label, index))) {
 			const oldValue = currentItem.value;
 			setItems(items.map((item, i) => (i === index ? { ...item, label, value: label } : item)));
+			// The value input now shows the synced value, so a rejected value is gone
+			clearDuplicate(index, 'value');
 
 			// Update defaults if the value was changed and no remaining item shares the old value
 			if (defaultValues.includes(oldValue) && !items.some((item) => item.value === oldValue)) {
@@ -184,7 +247,11 @@
 
 	function updateItemValue(index: number, newVal: string) {
 		// Don't allow duplicate values
-		if (!allowDuplicateValues && valueExists(newVal, index)) return;
+		if (!allowDuplicateValues && valueExists(newVal, index)) {
+			setDuplicate(index, 'value', newVal);
+			return;
+		}
+		clearDuplicate(index, 'value');
 
 		const oldValue = items[index].value;
 		setItems(items.map((item, i) => (i === index ? { ...item, value: newVal } : item)));
@@ -212,13 +279,18 @@
 		const [moved] = next.splice(from, 1);
 		next.splice(to, 0, moved);
 		handleReorder(next);
+		announce(`Moved to position ${to + 1} of ${next.length}`);
 
 		// The keyed row is moved in the DOM, which drops focus: put it back on the handle
 		await tick();
-		handleEls[to]?.focus();
+		handleEls[moved.id]?.focus();
 	}
 
+	// Plain arrow keys move the row straight away. Sortable's own keyboard model (Space/Enter to
+	// pick up, arrows to move, Space/Enter to drop) runs first on the item element and cancels
+	// the keys it handles, so a picked-up row isn't moved twice.
 	function handleGripKeyDown(e: KeyboardEvent, index: number) {
+		if (e.defaultPrevented) return;
 		if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
 			e.preventDefault();
 			moveItem(index, e.key === 'ArrowUp' ? index - 1 : index + 1);
@@ -247,16 +319,26 @@
 	);
 </script>
 
-<div class="combobox-builder {classes}">
+<div
+	class="combobox-builder {classes}"
+	role={label ? 'group' : undefined}
+	aria-labelledby={label ? `${uid}-label` : undefined}
+>
 	{#if label}
-		<FormGroup {label}>
+		<!-- The builder is not a single labelable control: the group references the label -->
+		<FormGroup {label} id={uid} labelFor={false}>
 			<div></div>
 		</FormGroup>
 	{/if}
 
-	<div class="builder-content" class:no-selected={hideSelected} class:reorderable={!disableReorder}>
-		<!-- Header row -->
-		<div class="header-row">
+	<div
+		bind:this={contentEl}
+		class="builder-content"
+		class:no-selected={hideSelected}
+		class:reorderable={!disableReorder}
+	>
+		<!-- Header row: visual only, each input carries its column and row in its own name -->
+		<div class="header-row" aria-hidden="true">
 			{#if !disableReorder}
 				<div class="col-handle"></div>
 			{/if}
@@ -276,18 +358,19 @@
 			disabled={disableReorder}
 			class="item-list"
 			onChange={handleReorder}
+			itemLabel={(row, index) => itemName(row.item, index)}
 		>
 			{#snippet children(row, index)}
+				{@const labelError = duplicates[errorKey(row.id, 'label')]}
+				{@const valueError = duplicates[errorKey(row.id, 'value')]}
 				<div class="item-row">
 					{#if !disableReorder}
 						<span
-							bind:this={handleEls[index]}
+							bind:this={handleEls[row.id]}
 							class="col-handle drag-handle"
 							role="button"
 							tabindex="0"
-							aria-label="Reorder {row.item.label ||
-								row.item.value ||
-								'item'}. Use the arrow keys to move it."
+							aria-label="Reorder {itemName(row.item, index)}"
 							title="Drag to reorder"
 							onkeydown={(e) => handleGripKeyDown(e, index)}
 						>
@@ -312,6 +395,9 @@
 							oninput={(e) => updateItemLabel(index, e.currentTarget.value)}
 							onkeydown={handleItemKeyDown}
 							placeholder={effectiveLabelPlaceholder}
+							aria-label="{labelHeader}, row {index + 1}"
+							aria-invalid={labelError !== undefined ? 'true' : undefined}
+							aria-describedby={labelError !== undefined ? errorId(row.id, 'label') : undefined}
 						/>
 					</div>
 					<div class="col-value">
@@ -323,6 +409,9 @@
 							oninput={(e) => updateItemValue(index, e.currentTarget.value)}
 							onkeydown={handleItemKeyDown}
 							placeholder={effectiveValuePlaceholder}
+							aria-label="{valueHeader}, row {index + 1}"
+							aria-invalid={valueError !== undefined ? 'true' : undefined}
+							aria-describedby={valueError !== undefined ? errorId(row.id, 'value') : undefined}
 						/>
 					</div>
 					<div class="col-actions">
@@ -332,8 +421,19 @@
 							size="1rem"
 							onclick={() => removeItem(index)}
 							tooltip="Remove item"
+							ariaLabel="Remove {itemName(row.item, index)}"
 						/>
 					</div>
+					{#if labelError !== undefined}
+						<div class="row-error" id={errorId(row.id, 'label')}>
+							{duplicateMessage('label', labelError)}
+						</div>
+					{/if}
+					{#if valueError !== undefined}
+						<div class="row-error" id={errorId(row.id, 'value')}>
+							{duplicateMessage('value', valueError)}
+						</div>
+					{/if}
 				</div>
 			{/snippet}
 		</Sortable>
@@ -353,6 +453,7 @@
 					class="item-input new-input"
 					oninput={(e) => handleNewInput('label', e)}
 					placeholder={effectiveLabelPlaceholder}
+					aria-label="New {labelHeader}"
 				/>
 			</div>
 			<div class="col-value">
@@ -361,6 +462,7 @@
 					class="item-input new-input"
 					oninput={(e) => handleNewInput('value', e)}
 					placeholder={effectiveValuePlaceholder}
+					aria-label="New {valueHeader}"
 				/>
 			</div>
 			<div class="col-actions"></div>
@@ -491,12 +593,31 @@
 		background-color: var(--input-bg-color);
 		color: var(--text-color);
 		font-size: 0.875rem;
-		transition: border-color 0.15s;
+		transition:
+			border-color 0.15s,
+			box-shadow 0.15s;
 	}
 
 	.item-input:focus {
 		outline: none;
 		border-color: var(--accent-color);
+	}
+
+	/* Invalid: red border while unfocused. Focused, it keeps the accent focus border and adds a
+	   red ring, so focus stays visible on the field being fixed. */
+	.item-input[aria-invalid='true']:not(:focus) {
+		border-color: var(--danger-text);
+	}
+
+	.item-input[aria-invalid='true']:focus {
+		box-shadow: 0 0 0 1px var(--danger-text);
+	}
+
+	/* Under the inputs: from the label column to the end of the row, whichever columns are shown */
+	.row-error {
+		grid-column: -4 / -1;
+		color: var(--danger-text);
+		font-size: 0.75rem;
 	}
 
 	.item-input::placeholder {

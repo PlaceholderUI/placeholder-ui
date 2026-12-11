@@ -2,17 +2,27 @@
 	import Paper from '#lib/display/Paper.svelte';
 	import TextArea from '#lib/form/TextArea.svelte';
 
-	let basicValue = '';
-	let placeholderValue = '';
-	let requiredValue = '';
-	let disabledValue = 'This textarea is disabled and cannot be edited by the user.';
-	let longTextValue = `This is a longer text example that demonstrates how the textarea component handles multi-line content.
+	const uid = $props.id();
+
+	let basicValue = $state('');
+	let placeholderValue = $state('');
+	let requiredValue = $state('');
+	let disabledValue = $state('This textarea is disabled and cannot be edited by the user.');
+	let longTextValue =
+		$state(`This is a longer text example that demonstrates how the textarea component handles multi-line content.
 
 It can contain multiple paragraphs and will automatically expand to show the content.
 
-You can resize this textarea by dragging the bottom-right corner if your browser supports it.`;
-	let characterCountValue = '';
-	let eventValue = '';
+You can resize this textarea by dragging the bottom-right corner if your browser supports it.`);
+	let characterCountValue = $state('');
+	let eventValue = $state('');
+	let feedbackValue = $state('');
+	let feedbackTouched = $state(false);
+	let feedbackError = $derived(
+		feedbackTouched && feedbackValue.trim().length < 10
+			? 'Please enter at least 10 characters.'
+			: ''
+	);
 </script>
 
 <div class="page-header">
@@ -62,6 +72,28 @@ You can resize this textarea by dragging the bottom-right corner if your browser
 				bind:value={requiredValue}
 			/>
 			<TextArea label="Disabled" disabled bind:value={disabledValue} />
+			<TextArea
+				label="With validation"
+				required
+				placeholder="At least 10 characters"
+				tooltipText="Feedback is shared with the team. Leave the field to validate it."
+				showError={!!feedbackError}
+				errorText={feedbackError}
+				bind:value={feedbackValue}
+				onblur={() => (feedbackTouched = true)}
+			/>
+			<div>
+				<TextArea
+					label="With help text"
+					placeholder="Optional notes"
+					aria-describedby="{uid}-help"
+					rows={3}
+				/>
+				<p id="{uid}-help" class="help-text">
+					Extra attributes such as <code>aria-describedby</code> or <code>rows</code> are passed to the
+					textarea.
+				</p>
+			</div>
 		</div>
 	</Paper>
 
@@ -106,8 +138,13 @@ You can resize this textarea by dragging the bottom-right corner if your browser
 
 	<Paper title="No Label">
 		<div class="form-grid">
-			<TextArea placeholder="TextArea without label" />
-			<TextArea placeholder="Another example without label" class="custom-height" />
+			<!-- Without a visible label, give the field an accessible name with aria-label -->
+			<TextArea aria-label="Comment" placeholder="TextArea without label" />
+			<TextArea
+				aria-label="Additional comment"
+				placeholder="Another example without label"
+				class="custom-height"
+			/>
 		</div>
 	</Paper>
 </div>
@@ -163,6 +200,12 @@ You can resize this textarea by dragging the bottom-right corner if your browser
 		border-radius: 0.25rem;
 		font-size: 0.875rem;
 		color: var(--text-muted);
+	}
+
+	.help-text {
+		margin: 0.25rem 0 0 0;
+		color: var(--text-muted);
+		font-size: 0.875rem;
 	}
 
 	.event-info {

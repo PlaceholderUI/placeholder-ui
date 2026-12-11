@@ -238,6 +238,8 @@ export * from './util/DragDrop.js';
 export * from './util/Transitions.js';
 export * from './util/interceptLinkClick.js';
 export * from './util/NavigateTo.js';
+export * from './util/RovingFocus.js';
+export * from './util/Announce.js';
 
 export * from './display/filetree/index.js';
 

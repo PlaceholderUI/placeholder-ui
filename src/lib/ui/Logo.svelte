@@ -17,21 +17,28 @@
 		 * `applyTheme({ logo })` / `setLogo()`, then to a generic placeholder.
 		 */
 		svg?: string;
+		/**
+		 * Accessible name for the logo link (its `aria-label`). The logo image itself is hidden
+		 * from assistive technology, so this is what screen readers announce. Defaults to `'Home'`. Pass `''` to name the
+		 * link from the logo SVG instead (its `<title>`, `aria-label` or `<text>`)
+		 */
+		label?: string;
 	}
 
 	let {
 		class: classes = '',
 		href = '/',
 		fill: fillOverride = undefined,
-		svg = undefined
+		svg = undefined,
+		label = 'Home'
 	}: LogoProps = $props();
 
 	const fill = $derived(fillOverride ?? (themeState.isDarkMode ? 'white' : 'var(--ui-primary)'));
 	const logoSvg = $derived(svg ?? brandState.logo ?? placeholderLogo);
 </script>
 
-<Link {href}>
+<Link {href} ariaLabel={label}>
 	<span class="logo {classes}">
-		<Icon svg={logoSvg} {fill} stroke="none" />
+		<Icon svg={logoSvg} {fill} stroke="none" label={label ? '' : undefined} />
 	</span>
 </Link>

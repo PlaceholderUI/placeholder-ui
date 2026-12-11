@@ -69,6 +69,18 @@
 		 * width; still capped to the viewport so the dialog fits small screens.
 		 */
 		width?: string;
+		/**
+		 * Accessible name for the dialog. Use it when there is no `title`; when both are set
+		 * this wins over the title
+		 */
+		ariaLabel?: string;
+		/** Id of an element that describes the dialog (sets `aria-describedby`) */
+		ariaDescribedby?: string;
+		/**
+		 * ARIA role of the dialog. Use `alertdialog` for urgent confirmations that interrupt
+		 * the user; the native `dialog` role applies otherwise
+		 */
+		role?: 'dialog' | 'alertdialog';
 		/** Additional CSS classes */
 		class?: string;
 		/** Footer content (typically action buttons) */
@@ -86,6 +98,9 @@
 		preventOverflow = false,
 		size = 'md',
 		width = undefined,
+		ariaLabel = undefined,
+		ariaDescribedby = undefined,
+		role = 'dialog',
 		class: classes = '',
 		footer,
 		children
@@ -206,7 +221,10 @@
 	onmousedown={onBackdropMousedown}
 	class={`dialog ${size}`}
 	style:width
-	aria-labelledby={title ? titleId : undefined}
+	role={role === 'alertdialog' ? 'alertdialog' : undefined}
+	aria-label={ariaLabel || undefined}
+	aria-labelledby={title && !ariaLabel ? titleId : undefined}
+	aria-describedby={ariaDescribedby || undefined}
 >
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div

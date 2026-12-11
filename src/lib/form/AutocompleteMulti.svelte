@@ -93,6 +93,10 @@
 		 * `existing` is the option whose label or value matches the text case-insensitively, if
 		 * any. Default: offer it only when nothing matches. */
 		canAdd?: (text: string, existing: ComboBoxItem | undefined) => boolean;
+		/** Accessible name for the input when there is no visible `label`. Defaults to the
+		 * `placeholder`, so the field keeps a name once chips hide the placeholder. Ignored when
+		 * `label` is set, so the visible label stays the name. */
+		ariaLabel?: string;
 	}
 </script>
 
@@ -109,8 +113,14 @@
 	import { iconX } from '#lib/icon/index.js';
 	import { tick } from 'svelte';
 	import { useDialogEvents } from '#lib/ui/DialogEvents.svelte.js';
+	import { announce } from '#lib/util/Announce.js';
 
 	const autoName = `autocompletemulti-${crypto.randomUUID()}`;
+	/** Id for the FormGroup (its label is `{uid}-label`) and the listbox (`{uid}-listbox`) */
+	const uid = $props.id();
+	const listboxId = `${uid}-listbox`;
+	/** Id of the highlighted option, from the listbox */
+	let activeDescendant: string | undefined = $state(undefined);
 
 	let {
 		name,
@@ -148,8 +158,12 @@
 		filter = undefined,
 		searchFields = undefined,
 		item = undefined,
-		canAdd = undefined
+		canAdd = undefined,
+		ariaLabel = undefined
 	}: AutocompleteMultiProps = $props();
+
+	/** The error text is only in the DOM (id `{uid}-error`, from FormGroup) while both are set */
+	let errorId = $derived(showError && errorText ? `${uid}-error` : undefined);
 
 	if (values === null || values === undefined) values = [];
 	if (rawValues === null || rawValues === undefined) rawValues = [];
@@ -257,9 +271,11 @@
 		if (actualOption.selected && !values.includes(actualOption.value)) {
 			values = [...values, actualOption.value];
 			rawValues = [...rawValues, actualOption];
+			announce(`Added ${actualOption.label}`);
 		} else if (!actualOption.selected) {
 			values = values.filter((value) => value !== actualOption.value);
 			rawValues = rawValues.filter((rawValue) => rawValue.value !== actualOption.value);
+			announce(`Removed ${actualOption.label}`);
 		}
 
 		internalValues = [...values];
@@ -282,6 +298,7 @@
 		values = [...values, trimmed];
 		rawValues = [...rawValues, newItem];
 		internalValues = [...values];
+		announce(`Added ${trimmed}`);
 
 		onItemAdded?.(trimmed);
 		onchange?.(values);
@@ -298,6 +315,7 @@
 
 		const match = core.allGroups.flatMap((x) => x.items).find((x) => x.value === item.value);
 		if (match) match.selected = false;
+		announce(`Removed ${item.label}`);
 
 		onchange?.(values);
 		onchangeRaw?.(rawValues);
@@ -308,9 +326,15 @@
 		rawValues = [];
 		internalValues = [];
 		core.allGroups.flatMap((x) => x.items).forEach((x) => (x.selected = false));
+		announce('All selections cleared');
 
 		onchange?.(values);
 		onchangeRaw?.(rawValues);
+
+		// The clear button is gone now; keep focus in the field without opening the list
+		skipOpenOnFocus = true;
+		textboxElement?.focus();
+		skipOpenOnFocus = false;
 	}
 
 	function onFilterChange(text: string) {
@@ -335,6 +359,10 @@
 
 		if (!open) {
 			if (e.key === 'Enter') enterPressed?.(filterValue);
+			else if (e.key === 'ArrowDown' && !disabled) {
+				e.preventDefault();
+				open = true;
+			}
 			return;
 		}
 
@@ -349,8 +377,21 @@
 		}
 	}
 
+	/** Set while focus is moved into the input programmatically without opening the list */
+	let skipOpenOnFocus = false;
+
 	function onFocus() {
-		open = true;
+		if (!skipOpenOnFocus) open = true;
+	}
+
+	/**
+	 * The list isn't in the tab order (focus stays in the input), so close it when focus leaves
+	 * the field for another element, e.g. on Tab. Ignores focus moving nowhere (relatedTarget
+	 * null), which clickOutside handles for mouse users.
+	 */
+	function onFocusOut(e: FocusEvent) {
+		const next = e.relatedTarget as Node | null;
+		if (open && next && !containerElement?.contains(next)) open = false;
 	}
 
 	function closePopover(e: MouseEvent) {
@@ -369,8 +410,13 @@
 	});
 </script>
 
-<div class="autocomplete-multi-container {containerClass}" bind:this={containerElement}>
+<div
+	class="autocomplete-multi-container {containerClass}"
+	bind:this={containerElement}
+	onfocusout={onFocusOut}
+>
 	<FormGroup
+		id={uid}
 		{label}
 		{required}
 		{showError}
@@ -398,7 +444,9 @@
 					{#if disabled}
 						<Badge>{item.label}</Badge>
 					{:else}
-						<Badge ondelete={() => removeItem(item)}>{item.label}</Badge>
+						<Badge ondelete={() => removeItem(item)} deleteLabel={`Remove ${item.label}`}>
+							{item.label}
+						</Badge>
 					{/if}
 				{/each}
 
@@ -411,6 +459,18 @@
 					{disabled}
 					placeholder={core.preloading ? 'Loading...' : isEmpty ? placeholder : ''}
 					autocomplete="off"
+					id={uid}
+					role="combobox"
+					aria-labelledby={label ? `${uid}-label` : undefined}
+					aria-label={label ? undefined : ariaLabel || placeholder || undefined}
+					aria-required={required || undefined}
+					aria-invalid={showError || undefined}
+					aria-describedby={errorId}
+					aria-haspopup="listbox"
+					aria-autocomplete="list"
+					aria-expanded={open}
+					aria-controls={open ? listboxId : undefined}
+					aria-activedescendant={open ? activeDescendant : undefined}
 					oninput={() => onFilterChange(filterValue)}
 					onfocus={onFocus}
 					onkeydown={onKeyDown}
@@ -425,6 +485,7 @@
 						variant="secondary-subtle"
 						svg={iconX}
 						size="0.75rem"
+						ariaLabel="Clear all"
 						onclick={(e: MouseEvent) => {
 							clearAll();
 							e.stopPropagation();
@@ -444,6 +505,11 @@
 			<div class="autocomplete-panel-inner" use:clickOutside={closePopover}>
 				<ComboBoxMulti
 					bind:this={comboBoxEl}
+					bind:activeDescendant
+					id={listboxId}
+					labelledby={label ? `${uid}-label` : undefined}
+					label={label || ariaLabel || placeholder || undefined}
+					multiple
 					filterString={filterValue}
 					values={rawValues}
 					{onSelection}

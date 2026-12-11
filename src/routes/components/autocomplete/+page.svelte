@@ -240,7 +240,10 @@
 
 {#snippet personRow(item: ComboBoxItem, row: ComboBoxItemState)}
 	<span class="person-row" class:active={row.active}>
-		<span class="person-name">{item.label}{row.selected ? ' ✓' : ''}</span>
+		<!-- The tick is visual only: the option's aria-selected already announces the selection -->
+		<span class="person-name">
+			{item.label}{#if row.selected}<span aria-hidden="true">{' ✓'}</span>{/if}
+		</span>
 		<span class="person-meta">{item.value} · {item.description}</span>
 	</span>
 {/snippet}

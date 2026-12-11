@@ -235,10 +235,18 @@
 
 	let resolvedName = $derived((name || label || autoName).replace(/[^a-zA-Z0-9_\-:.]/g, '_'));
 
-	let id = $derived.by(() => {
-		if (inputId) return inputId;
-		if (label) return `colorpicker-${label.toLowerCase().replace(/ /g, '-')}`;
-		return Math.random().toString(36).substring(2, 8);
+	const uid = $props.id();
+	/** Id of the labelled control: the text input, or the readout button with `hideInput`. */
+	let id = $derived(inputId || uid);
+	const panelId = `${uid}-panel`;
+	let errorId = $derived(showError && errorText ? `${id}-error` : undefined);
+	let triggerName = $derived.by(() => {
+		const current = hasValue ? hex : 'no colour';
+		return label
+			? `${label}: ${current}, open colour picker`
+			: hasValue
+				? `Selected colour ${hex}. Open colour picker`
+				: 'Open colour picker';
 	});
 
 	// --- Internal colour state -------------------------------------------------
@@ -308,10 +316,32 @@
 	// --- Popup -----------------------------------------------------------------
 	let open = $state(false);
 	let triggerEl: HTMLElement | undefined = $state();
+	let containerEl: HTMLElement | undefined = $state();
+	let panelEl: HTMLElement | undefined = $state();
+	/** The button that opened the panel, so focus can return to it on Escape. */
+	let openerEl: HTMLElement | undefined;
 
-	function toggle() {
+	function toggle(e: MouseEvent) {
 		if (disabled) return;
+		openerEl = e.currentTarget as HTMLElement;
 		open = !open;
+	}
+
+	/** Move focus into the panel once it is rendered and positioned (dialog pattern). */
+	function focusOnOpen(node: HTMLElement) {
+		const frame = requestAnimationFrame(() => node.focus({ preventScroll: true }));
+		return {
+			destroy() {
+				cancelAnimationFrame(frame);
+			}
+		};
+	}
+
+	/** Close when keyboard focus moves to something outside the picker. */
+	function onFocusout(e: FocusEvent) {
+		if (!open) return;
+		const next = e.relatedTarget as Node | null;
+		if (next && !containerEl?.contains(next)) open = false;
 	}
 
 	function onClickOutside(event: MouseEvent) {
@@ -322,8 +352,11 @@
 
 	function onKeydown(e: KeyboardEvent) {
 		if (e.key === 'Escape' && open) {
+			const focusInPanel = !!panelEl?.contains(document.activeElement);
 			open = false;
+			e.preventDefault();
 			e.stopPropagation();
+			if (focusInPanel) (openerEl ?? triggerEl?.querySelector('button'))?.focus();
 		}
 	}
 
@@ -398,8 +431,10 @@
 		e.preventDefault();
 		if (kind === 'hue') {
 			const step = e.shiftKey ? 10 : 1;
-			let h = e.key === 'Home' ? 0 : e.key === 'End' ? 360 : hsv.h + dir * step;
-			hsv = { ...hsv, h: ((h % 360) + 360) % 360 };
+			// End goes to the maximum (360, the same red as 0); arrows wrap around the circle
+			const h =
+				e.key === 'Home' ? 0 : e.key === 'End' ? 360 : (((hsv.h + dir * step) % 360) + 360) % 360;
+			hsv = { ...hsv, h };
 		} else {
 			const step = e.shiftKey ? 0.1 : 0.01;
 			const a = e.key === 'Home' ? 0 : e.key === 'End' ? 1 : hsv.a + dir * step;
@@ -427,8 +462,24 @@
 	const hueColor = $derived(toHex(hsvToRgb({ h: hsv.h, s: 1, v: 1, a: 1 })));
 </script>
 
-<div class="colorpicker-container {containerClass}" onkeydown={onKeydown} role="presentation">
-	<FormGroup {label} {required} {id} {tooltipLocation} {tooltipContent} {tooltipText}>
+<div
+	class="colorpicker-container {containerClass}"
+	onkeydown={onKeydown}
+	onfocusout={onFocusout}
+	role="presentation"
+	bind:this={containerEl}
+>
+	<!-- With hideInput the readout button names itself from the label via aria-labelledby;
+	     a <label for> would make a label click open the popup -->
+	<FormGroup
+		{label}
+		{required}
+		{id}
+		labelFor={!hideInput}
+		{tooltipLocation}
+		{tooltipContent}
+		{tooltipText}
+	>
 		<div class="colorpicker">
 			<div
 				class="trigger {classes}"
@@ -441,11 +492,10 @@
 				<button
 					type="button"
 					class="swatch-button"
-					aria-label={hasValue
-						? `Selected colour ${hex}. Open colour picker`
-						: 'Open colour picker'}
+					aria-label={triggerName}
 					aria-expanded={open}
 					aria-haspopup="dialog"
+					aria-controls={open ? panelId : undefined}
 					{disabled}
 					onclick={toggle}
 				>
@@ -459,7 +509,18 @@
 				</button>
 
 				{#if hideInput}
-					<button type="button" class="readout-button" {disabled} onclick={toggle}>
+					<button
+						type="button"
+						{id}
+						class="readout-button"
+						aria-labelledby={label ? `${id}-label ${id}` : undefined}
+						aria-describedby={errorId}
+						aria-expanded={open}
+						aria-haspopup="dialog"
+						aria-controls={open ? panelId : undefined}
+						{disabled}
+						onclick={toggle}
+					>
 						{hasValue ? readout : placeholder}
 					</button>
 				{:else}
@@ -473,6 +534,8 @@
 						{placeholder}
 						{disabled}
 						{required}
+						aria-invalid={showError ? 'true' : undefined}
+						aria-describedby={errorId}
 						bind:value={textValue}
 						onfocus={() => (textFocused = true)}
 						oninput={onTextInput}
@@ -492,10 +555,12 @@
 							variant="secondary-subtle"
 							svg={iconX}
 							size="0.75rem"
-							ariaLabel="Clear colour"
+							ariaLabel={label ? `Clear ${label}` : 'Clear colour'}
 							onclick={(e: MouseEvent) => {
 								clear();
 								e.stopPropagation();
+								// The clear button is removed with the value, so keep focus in the field
+								triggerEl?.querySelector<HTMLElement>('.swatch-button')?.focus();
 							}}
 						/>
 					</div>
@@ -505,9 +570,11 @@
 			{#if open}
 				<!-- Rendered in the top layer so a scrolling Dialog body cannot clip it -->
 				<div
+					id={panelId}
 					class="panel"
 					role="dialog"
-					aria-label="Colour picker"
+					aria-label={label ? `${label} colour picker` : 'Colour picker'}
+					bind:this={panelEl}
 					transition:fade={{ duration: 150 }}
 					use:floating={{ anchor: () => triggerEl, placement: 'bottom-start', offset: 4 }}
 					use:clickOutside={onClickOutside}
@@ -523,6 +590,7 @@
 						aria-valuenow={Math.round(hsv.v * 100)}
 						aria-valuetext={`Saturation ${Math.round(hsv.s * 100)}%, brightness ${Math.round(hsv.v * 100)}%`}
 						use:drag={'sv'}
+						use:focusOnOpen
 						onkeydown={onSvKeydown}
 					>
 						<div
@@ -552,6 +620,7 @@
 								aria-valuemin={0}
 								aria-valuemax={360}
 								aria-valuenow={Math.round(hsv.h)}
+								aria-valuetext={`${Math.round(hsv.h)} ${Math.round(hsv.h) === 1 ? 'degree' : 'degrees'}`}
 								use:drag={'hue'}
 								onkeydown={(e) => onSliderKeydown(e, 'hue')}
 							>
@@ -570,6 +639,7 @@
 									aria-valuemin={0}
 									aria-valuemax={100}
 									aria-valuenow={Math.round(hsv.a * 100)}
+									aria-valuetext={`${Math.round(hsv.a * 100)}%`}
 									use:drag={'alpha'}
 									onkeydown={(e) => onSliderKeydown(e, 'alpha')}
 								>
@@ -591,7 +661,7 @@
 					</div>
 
 					{#if swatches.length}
-						<div class="swatches" role="listbox" aria-label="Preset colours">
+						<div class="swatches" role="group" aria-label="Preset colours">
 							{#each swatches as swatch (swatch)}
 								{@const parsed = parseColor(swatch)}
 								{#if parsed}
@@ -600,8 +670,7 @@
 										type="button"
 										class="preset checker"
 										class:selected={swatchHex.toLowerCase() === hex.toLowerCase()}
-										role="option"
-										aria-selected={swatchHex.toLowerCase() === hex.toLowerCase()}
+										aria-pressed={swatchHex.toLowerCase() === hex.toLowerCase()}
 										aria-label={swatch}
 										title={swatch}
 										onclick={() => setFromRgb(parsed)}
@@ -616,7 +685,7 @@
 			{/if}
 		</div>
 		{#if showError && errorText}
-			<div class="text-error">{errorText}</div>
+			<div class="text-error" id="{id}-error">{errorText}</div>
 		{/if}
 	</FormGroup>
 </div>

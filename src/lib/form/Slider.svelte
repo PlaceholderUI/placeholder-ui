@@ -9,8 +9,16 @@
 		name?: string;
 		/** Label text displayed above the slider */
 		label?: string;
-		/** Custom ID for the slider element */
+		/**
+		 * Custom ID for the slider element. Generated when omitted. The error text gets
+		 * `{id}-error` and is linked to the slider with `aria-describedby` while it shows.
+		 */
 		inputId?: string;
+		/**
+		 * Accessible name for the slider. Use it when there is no visible `label`; when both are
+		 * set it replaces the label as the name announced by screen readers.
+		 */
+		ariaLabel?: string;
 		/** Mark field as required (shows asterisk) */
 		required?: boolean;
 		/** Disable the slider */
@@ -37,7 +45,10 @@
 		tooltipText?: string;
 		/** Hide the current value next to the label */
 		hideValue?: boolean;
-		/** Format function for displaying the value */
+		/**
+		 * Format function for displaying the value. The formatted text is also announced by screen
+		 * readers (`aria-valuetext`) instead of the raw number.
+		 */
 		formatValue?: (value: number) => string;
 		/** Callback when value changes (after interaction ends) */
 		onchange?: (value: number) => void;
@@ -53,6 +64,7 @@
 		name,
 		label = '',
 		inputId = undefined,
+		ariaLabel = undefined,
 		required = false,
 		disabled = false,
 		class: classes = '',
@@ -66,7 +78,7 @@
 		tooltipLocation = 'top',
 		tooltipText = undefined,
 		hideValue = false,
-		formatValue = (v: number) => v.toString(),
+		formatValue: formatValueProp = undefined,
 		onchange = undefined,
 		oninput = undefined,
 		onfocus = undefined,
@@ -75,11 +87,14 @@
 
 	let resolvedName = $derived((name || label || autoName).replace(/[^a-zA-Z0-9_\-:.]/g, '_'));
 
-	let id = $derived.by(() => {
-		if (inputId) return inputId;
-		if (label) return `slider-${label.toLowerCase().replace(/ /g, '-')}`;
-		return Math.random().toString(36).substring(2, 8);
-	});
+	const uid = $props.id();
+	let id = $derived(inputId || uid);
+	let errorId = $derived(`${id}-error`);
+	let hasError = $derived(showError && !!errorText);
+
+	const formatValue = $derived(formatValueProp ?? ((v: number) => v.toString()));
+	// Only a custom formatter adds aria-valuetext; otherwise the raw number is already announced
+	let valueText = $derived(formatValueProp ? formatValueProp(value) || undefined : undefined);
 
 	const extraClasses: string[] = $derived.by(() => {
 		const result = [];
@@ -95,17 +110,24 @@
 <div class="slider-container {containerClass}">
 	{#if label}
 		<div class="label-row">
-			<label class="label" for={id}>
-				{label}
-				{#if required}
-					<span class="text-required">*</span>
-				{/if}
+			<div class="label-group">
+				<label class="label" for={id}>
+					{label}
+					{#if required}
+						<!-- Visual only: a range always has a value, and sliders do not support aria-required -->
+						<span class="text-required" aria-hidden="true">*</span>
+					{/if}
+				</label>
 				{#if tooltipText}
+					<!-- Outside the label: a button inside a <label> is invalid, and it must be focusable
+					     so keyboard and screen reader users can reach the tooltip -->
 					<Tooltip location={tooltipLocation} text={tooltipText}>
-						<Icon svg={iconInfoCircle} size="1em" stroke="var(--accent-color)" />
+						<button type="button" class="info-button" aria-label="More information">
+							<Icon svg={iconInfoCircle} size="1em" stroke="var(--accent-color)" />
+						</button>
 					</Tooltip>
 				{/if}
-			</label>
+			</div>
 			{#if !hideValue}
 				<span class="label-value">{formatValue(value)}</span>
 			{/if}
@@ -121,6 +143,10 @@
 			{max}
 			{step}
 			{disabled}
+			aria-label={ariaLabel || undefined}
+			aria-valuetext={valueText}
+			aria-invalid={showError ? 'true' : undefined}
+			aria-describedby={hasError ? errorId : undefined}
 			bind:value
 			style="--fill-percent: {fillPercent}%"
 			onchange={() => onchange?.(value)}
@@ -129,8 +155,8 @@
 			{onblur}
 		/>
 	</div>
-	{#if showError && errorText}
-		<div class="error-text">{errorText}</div>
+	{#if hasError}
+		<div class="error-text" id={errorId}>{errorText}</div>
 	{/if}
 </div>
 
@@ -144,6 +170,31 @@
 		justify-content: space-between;
 		align-items: center;
 		margin-bottom: 0.25rem;
+	}
+
+	.label-group {
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+	}
+
+	.info-button {
+		display: inline-flex;
+		align-items: center;
+		padding: 0;
+		margin: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		font-size: 1rem;
+		border-radius: var(--ui-radius-sm);
+		cursor: pointer;
+	}
+
+	.info-button:focus-visible {
+		outline: 2px solid var(--ui-focus-color);
+		outline-offset: 2px;
 	}
 
 	.label {

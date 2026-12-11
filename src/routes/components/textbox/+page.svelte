@@ -4,12 +4,14 @@
 	import ActionIcon from '#lib/ui/ActionIcon.svelte';
 	import { iconSearch, iconPlus } from '#lib/icon/index.js';
 
-	let basicValue = '';
-	let passwordValue = '';
-	let withIconValue = '';
-	let disabledValue = 'Cannot edit this';
-	let requiredValue = '';
-	let errorValue = '';
+	let basicValue = $state('');
+	let passwordValue = $state('');
+	let withIconValue = $state('');
+	let disabledValue = $state('Cannot edit this');
+	let requiredValue = $state('');
+	let errorValue = $state('');
+	let postcode = $state('');
+	let postcodeInvalid = $derived(postcode.length > 0 && !/^[0-9]{4}$/.test(postcode));
 </script>
 
 <div class="page-header">
@@ -119,8 +121,14 @@
 				pattern={'[0-9]{4}'}
 				aria-describedby="postcode-hint"
 				data-testid="postcode"
+				showError={postcodeInvalid}
+				errorText="Enter 4 digits"
+				bind:value={postcode}
 			>
-				<small id="postcode-hint">Passed through: inputmode, maxlength, pattern, aria-*</small>
+				<small id="postcode-hint">
+					Passed through: inputmode, maxlength, pattern, aria-*. Type fewer than 4 digits to see the
+					error join the hint in aria-describedby.
+				</small>
 			</Textbox>
 		</div>
 	</Paper>

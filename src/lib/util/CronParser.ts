@@ -4,12 +4,90 @@
  * Example: "0 9 * * 1-5" = Every weekday at 9 AM
  */
 
+/** A field of a five-part CRON expression */
+export type CronField = 'minute' | 'hour' | 'dayOfMonth' | 'month' | 'dayOfWeek';
+
+const FIELD_RANGES: Record<CronField, [min: number, max: number]> = {
+	minute: [0, 59],
+	hour: [0, 23],
+	dayOfMonth: [1, 31],
+	month: [1, 12],
+	dayOfWeek: [0, 7] // 0 and 7 are both Sunday
+};
+
+const MONTH_NAMES = [
+	'JAN',
+	'FEB',
+	'MAR',
+	'APR',
+	'MAY',
+	'JUN',
+	'JUL',
+	'AUG',
+	'SEP',
+	'OCT',
+	'NOV',
+	'DEC'
+];
+const DAY_NAMES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+
+/**
+ * Expand one CRON field into the sorted values it matches, or `null` if the field is invalid.
+ * Supports `*`, values, ranges (`1-5`), steps (`*\/15`, `10-30/5`, `5/10`), lists of any of
+ * these (`1-5,0`) and, for months and weekdays, names (`JAN`, `MON-FRI`). Day of week `7` is
+ * returned as `0` (Sunday)
+ */
+export function expandCronField(field: string, kind: CronField): number[] | null {
+	const [min, max] = FIELD_RANGES[kind];
+	const names = kind === 'month' ? MONTH_NAMES : kind === 'dayOfWeek' ? DAY_NAMES : undefined;
+	const toNumber = (token: string): number | null => {
+		if (/^\d+$/.test(token)) {
+			const n = Number(token);
+			return n >= min && n <= max ? n : null;
+		}
+		const index = names?.indexOf(token.toUpperCase()) ?? -1;
+		if (index < 0) return null;
+		return kind === 'month' ? index + 1 : index;
+	};
+
+	const values = new Set<number>();
+	for (const part of field.split(',')) {
+		const match = /^([^/]+)(?:\/(\d+))?$/.exec(part);
+		if (!match) return null;
+		const [, range, stepText] = match;
+		const step = stepText === undefined ? 1 : Number(stepText);
+		if (step < 1) return null;
+
+		let start: number | null;
+		let end: number | null;
+		if (range === '*') {
+			start = min;
+			end = max;
+		} else if (range.includes('-')) {
+			const bounds = range.split('-');
+			if (bounds.length !== 2) return null;
+			start = toNumber(bounds[0]);
+			end = toNumber(bounds[1]);
+		} else {
+			start = toNumber(range);
+			// `5/10` means "from 5 to the end, every 10"
+			end = stepText === undefined ? start : max;
+		}
+		if (start === null || end === null || start > end) return null;
+
+		for (let v = start; v <= end; v += step) values.add(kind === 'dayOfWeek' && v === 7 ? 0 : v);
+	}
+	return [...values].sort((a, b) => a - b);
+}
+
 interface CronParts {
-	minute: string;
-	hour: string;
-	dayOfMonth: string;
-	month: string;
-	dayOfWeek: string;
+	minute: Set<number>;
+	hour: Set<number>;
+	dayOfMonth: Set<number>;
+	month: Set<number>;
+	dayOfWeek: Set<number>;
+	/** Both day fields are restricted (neither starts with `*`): a day matching either runs */
+	eitherDay: boolean;
 }
 
 export class CronParser {
@@ -31,20 +109,23 @@ export class CronParser {
 			// Start from the next minute
 			startDate.setMinutes(startDate.getMinutes() + 1);
 
-			// Look ahead at most 1 year (525,600 minutes)
-			// This should handle even very infrequent CRON expressions
-			const maxIterations = 525600;
-			let iterations = 0;
-			let currentDate = new Date(startDate);
+			// Look ahead up to 5 years, so leap-day schedules (29 Feb) are found too
+			const limit = new Date(startDate);
+			limit.setFullYear(limit.getFullYear() + 5);
+			const currentDate = new Date(startDate);
 
-			while (iterations < maxIterations) {
-				if (CronParser.matchesCronExpression(currentDate, parts)) {
+			while (currentDate <= limit) {
+				if (!CronParser.matchesDay(currentDate, parts)) {
+					// Skip to the next midnight
+					currentDate.setHours(24, 0, 0, 0);
+				} else if (!parts.hour.has(currentDate.getHours())) {
+					// Skip to the next hour
+					currentDate.setHours(currentDate.getHours() + 1, 0, 0, 0);
+				} else if (!parts.minute.has(currentDate.getMinutes())) {
+					currentDate.setMinutes(currentDate.getMinutes() + 1);
+				} else {
 					return currentDate;
 				}
-
-				// Move to next minute
-				currentDate.setMinutes(currentDate.getMinutes() + 1);
-				iterations++;
 			}
 
 			return null; // No match found within reasonable time
@@ -81,7 +162,7 @@ export class CronParser {
 	}
 
 	/**
-	 * Parse CRON expression into parts
+	 * Parse CRON expression into the values each field matches
 	 */
 	private static parseCronExpression(expression: string): CronParts | null {
 		const trimmed = expression.trim();
@@ -92,76 +173,30 @@ export class CronParser {
 			return null;
 		}
 
+		const fields: CronField[] = ['minute', 'hour', 'dayOfMonth', 'month', 'dayOfWeek'];
+		const expanded = fields.map((field, i) => expandCronField(parts[i], field));
+		if (expanded.some((values) => values === null)) return null;
+		const [minute, hour, dayOfMonth, month, dayOfWeek] = expanded.map((v) => new Set(v));
+
 		return {
-			minute: parts[0],
-			hour: parts[1],
-			dayOfMonth: parts[2],
-			month: parts[3],
-			dayOfWeek: parts[4]
+			minute,
+			hour,
+			dayOfMonth,
+			month,
+			dayOfWeek,
+			eitherDay: !parts[2].startsWith('*') && !parts[4].startsWith('*')
 		};
 	}
 
 	/**
-	 * Check if a date matches a CRON expression
+	 * Check if a date's day (month, day of month, day of week) matches. As in standard cron,
+	 * when both day fields are restricted a day matching either one counts
 	 */
-	private static matchesCronExpression(date: Date, parts: CronParts): boolean {
-		const minute = date.getMinutes();
-		const hour = date.getHours();
-		const dayOfMonth = date.getDate();
-		const month = date.getMonth() + 1; // 0-indexed to 1-indexed
-		const dayOfWeek = date.getDay(); // 0 = Sunday
-
-		return (
-			CronParser.matchesValue(minute, parts.minute, 0, 59) &&
-			CronParser.matchesValue(hour, parts.hour, 0, 23) &&
-			CronParser.matchesValue(dayOfMonth, parts.dayOfMonth, 1, 31) &&
-			CronParser.matchesValue(month, parts.month, 1, 12) &&
-			CronParser.matchesValue(dayOfWeek, parts.dayOfWeek, 0, 6)
-		);
-	}
-
-	/**
-	 * Check if a value matches a CRON field
-	 * Supports: *, specific values, ranges (1-5), lists (1,3,5), and steps (*\/5)
-	 */
-	private static matchesValue(value: number, cronField: string, min: number, max: number): boolean {
-		// Handle wildcard
-		if (cronField === '*') return true;
-
-		// Handle step values (e.g., */5)
-		if (cronField.includes('/')) {
-			const [range, step] = cronField.split('/');
-			const stepNum = parseInt(step, 10);
-
-			if (range === '*') {
-				return value % stepNum === 0;
-			}
-
-			// Handle range with step (e.g., 10-20/2)
-			if (range.includes('-')) {
-				const [rangeStart, rangeEnd] = range.split('-').map((n) => parseInt(n, 10));
-				if (value >= rangeStart && value <= rangeEnd) {
-					return (value - rangeStart) % stepNum === 0;
-				}
-				return false;
-			}
-		}
-
-		// Handle lists (e.g., 1,3,5)
-		if (cronField.includes(',')) {
-			const values = cronField.split(',').map((v) => parseInt(v.trim(), 10));
-			return values.includes(value);
-		}
-
-		// Handle ranges (e.g., 1-5)
-		if (cronField.includes('-')) {
-			const [start, end] = cronField.split('-').map((n) => parseInt(n, 10));
-			return value >= start && value <= end;
-		}
-
-		// Handle specific value
-		const fieldValue = parseInt(cronField, 10);
-		return value === fieldValue;
+	private static matchesDay(date: Date, parts: CronParts): boolean {
+		if (!parts.month.has(date.getMonth() + 1)) return false;
+		const dayOfMonth = parts.dayOfMonth.has(date.getDate());
+		const dayOfWeek = parts.dayOfWeek.has(date.getDay());
+		return parts.eitherDay ? dayOfMonth || dayOfWeek : dayOfMonth && dayOfWeek;
 	}
 
 	/**

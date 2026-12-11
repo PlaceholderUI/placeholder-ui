@@ -230,7 +230,11 @@ ORDER BY Documents DESC;</code></pre>
 			A fully-featured rich text editor with formatting toolbar. Try typing and using the formatting
 			buttons.
 		</p>
-		<TipTap bind:this={basicEditor} placeholder="Start typing your content here..." />
+		<TipTap
+			bind:this={basicEditor}
+			ariaLabel="Basic editor"
+			placeholder="Start typing your content here..."
+		/>
 		<div class="button-group">
 			<Button onclick={getContent}>Get HTML Content</Button>
 		</div>
@@ -239,7 +243,8 @@ ORDER BY Documents DESC;</code></pre>
 	<Paper title="With Label">
 		<p class="description">
 			Pass a <code>label</code> to display a form label above the editor, like other form
-			components. Combine with <code>required</code> and <code>tooltipText</code>.
+			components. Combine with <code>required</code> and <code>tooltipText</code>. The label names
+			the editor for screen readers; without one, pass <code>ariaLabel</code>.
 		</p>
 		<TipTap
 			label="Description"
@@ -259,6 +264,7 @@ ORDER BY Documents DESC;</code></pre>
 			<code>TipTapBubble</code>.
 		</p>
 		<TipTap
+			ariaLabel="Simple text field"
 			features={['bold', 'italic', 'underline', 'link', 'lists']}
 			placeholder="A simple text field: bold, italic, underline, links and lists..."
 		/>
@@ -281,6 +287,7 @@ ORDER BY Documents DESC;</code></pre>
 		<Button onclick={() => (showEditorDialog = true)}>Open editor dialog</Button>
 		<Dialog bind:show={showEditorDialog} title="Add a note" allowImplicitClose>
 			<TipTap
+				ariaLabel="Note"
 				value="<p>The cursor starts at the end of this text.</p>"
 				autofocus="end"
 				autofocusDialog
@@ -292,14 +299,14 @@ ORDER BY Documents DESC;</code></pre>
 		<p class="description">
 			Set <code>editable={false}</code> to display formatted content without allowing edits.
 		</p>
-		<TipTap value={readOnlyContent} editable={false} />
+		<TipTap value={readOnlyContent} editable={false} ariaLabel="Read-only content" />
 	</Paper>
 
 	<Paper title="Link Actions">
 		<p class="description">
 			Click a link in the editor to open it, edit its URL, or remove it without leaving edit mode.
 		</p>
-		<TipTap bind:value={clickableLinkContent} />
+		<TipTap bind:value={clickableLinkContent} ariaLabel="Link actions editor" />
 	</Paper>
 
 	<Paper title="Buttons">
@@ -310,7 +317,7 @@ ORDER BY Documents DESC;</code></pre>
 			the saved HTML looks the same wherever it is rendered. Put the cursor in a button and press
 			the tool again to change or remove it.
 		</p>
-		<TipTap bind:value={buttonContent} />
+		<TipTap bind:value={buttonContent} ariaLabel="Buttons editor" />
 	</Paper>
 
 	<Paper title="CSS Classes">
@@ -324,7 +331,7 @@ ORDER BY Documents DESC;</code></pre>
 			</code>
 			via the <code>extensions</code> prop.
 		</p>
-		<TipTap bind:value={classContent} />
+		<TipTap bind:value={classContent} ariaLabel="CSS classes editor" />
 		<div class="content-preview">
 			<strong>Output HTML:</strong>
 			<pre>{classContent}</pre>
@@ -333,7 +340,11 @@ ORDER BY Documents DESC;</code></pre>
 
 	<Paper title="Programmatic Control">
 		<p class="description">Use the exposed methods to control the editor programmatically.</p>
-		<TipTap bind:this={customEditor} onUpdate={handleCustomUpdate} />
+		<TipTap
+			bind:this={customEditor}
+			ariaLabel="Programmatic editor"
+			onUpdate={handleCustomUpdate}
+		/>
 		<div class="button-group">
 			<Button onclick={setContent}>Set Content</Button>
 			<Button onclick={clearContent} variant="danger">Clear Content</Button>
@@ -350,7 +361,11 @@ ORDER BY Documents DESC;</code></pre>
 		<p class="description">
 			Listen to content changes using the <code>onUpdate</code> callback.
 		</p>
-		<TipTap placeholder="Type to see update events..." onUpdate={handleUpdate} />
+		<TipTap
+			ariaLabel="Update events editor"
+			placeholder="Type to see update events..."
+			onUpdate={handleUpdate}
+		/>
 		{#if lastUpdate}
 			<div class="event-display">
 				<strong>Last updated:</strong>
@@ -367,6 +382,7 @@ ORDER BY Documents DESC;</code></pre>
 			in the toolbar, drag-and-drop images, or paste from clipboard.
 		</p>
 		<TipTap
+			ariaLabel="Image uploads editor"
 			onImageUpload={handleImageUpload}
 			placeholder="Click the image button, drag-and-drop, or paste an image..."
 		/>
@@ -386,6 +402,7 @@ ORDER BY Documents DESC;</code></pre>
 			in. With <code>onImageUpload</code> set too, the image button offers both options.
 		</p>
 		<TipTap
+			ariaLabel="Image picker editor"
 			onImagePick={() => imagePicker.pick()}
 			onImageUpload={handleImageUpload}
 			placeholder="Click the image button and choose 'Choose existing image'..."
@@ -400,6 +417,7 @@ ORDER BY Documents DESC;</code></pre>
 			<code>{'{ label, url }'}</code> object, which is inserted into the editor as a hyperlink.
 		</p>
 		<TipTap
+			ariaLabel="Document uploads editor"
 			onDocumentUpload={handleDocumentUpload}
 			placeholder="Click the paperclip button to attach a document..."
 		/>
@@ -417,7 +435,7 @@ ORDER BY Documents DESC;</code></pre>
 			<code>Tab</code> / <code>Shift+Tab</code> to move between cells, and drag column borders to
 			resize. Also available on <code>TipTapBubble</code>.
 		</p>
-		<TipTap bind:value={tableContent} />
+		<TipTap bind:value={tableContent} ariaLabel="Tables editor" />
 	</Paper>
 
 	<Paper title="Code Blocks with Syntax Highlighting">
@@ -430,11 +448,12 @@ ORDER BY Documents DESC;</code></pre>
 			Content saves as standard <code>&lt;pre&gt;&lt;code class="language-..."&gt;</code> HTML. Also
 			available on <code>TipTapBubble</code>.
 		</p>
-		<TipTap bind:value={codeContent} codeBlocks />
+		<TipTap bind:value={codeContent} ariaLabel="Code blocks editor" codeBlocks />
 		<p class="description" style="margin-top: 1rem;">
 			Pass a config object to restrict the offered languages and set the default for new blocks:
 		</p>
 		<TipTap
+			ariaLabel="Restricted code blocks editor"
 			codeBlocks={{
 				languages: ['csharp', 'powershell', 'plaintext'],
 				defaultLanguage: 'powershell'
@@ -445,7 +464,11 @@ ORDER BY Documents DESC;</code></pre>
 
 	<Paper title="Custom Styling">
 		<p class="description">Apply custom classes to style the editor wrapper.</p>
-		<TipTap class="custom-editor" placeholder="This editor has custom styling..." />
+		<TipTap
+			class="custom-editor"
+			ariaLabel="Custom styled editor"
+			placeholder="This editor has custom styling..."
+		/>
 	</Paper>
 
 	<Paper title="Custom Extensions">
@@ -454,6 +477,7 @@ ORDER BY Documents DESC;</code></pre>
 			custom shortcut: press <code>Ctrl+Shift+D</code> to insert the current date.
 		</p>
 		<TipTap
+			ariaLabel="Custom extensions editor"
 			extensions={[InsertDate]}
 			placeholder="Type here, then press Ctrl+Shift+D to insert today's date..."
 		/>
@@ -472,6 +496,7 @@ ORDER BY Documents DESC;</code></pre>
 		</p>
 		<TipTap
 			bind:this={mentionEditor}
+			ariaLabel="Mentions editor"
 			{mentions}
 			value={'<p>Thanks <span data-type="mention" data-id="u3" data-label="Grace Hopper">@Grace Hopper</span>, can you take a look? </p>'}
 			placeholder="Type @ to mention someone or # for a tag..."
@@ -601,7 +626,13 @@ ORDER BY Documents DESC;</code></pre>
 						<td><code>label</code></td>
 						<td>string</td>
 						<td>''</td>
-						<td>Label text displayed above the editor</td>
+						<td>Label text displayed above the editor; also the editor's accessible name</td>
+					</tr>
+					<tr>
+						<td><code>ariaLabel</code></td>
+						<td>string</td>
+						<td>undefined</td>
+						<td>Accessible name for the editor when there is no visible label</td>
 					</tr>
 					<tr>
 						<td><code>required</code></td>

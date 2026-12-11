@@ -20,9 +20,18 @@
 	import Badge from '#lib/ui/Badge.svelte';
 	import ActionIcon from '#lib/ui/ActionIcon.svelte';
 	import { iconX } from '#lib/icon/index.js';
+	import { announce } from '#lib/util/Announce.js';
 	import { onMount, tick, type Snippet } from 'svelte';
 
 	const autoName = `selectmulti-${crypto.randomUUID()}`;
+	/**
+	 * Id of the trigger button (the FormGroup labels it, as `{uid}-label`). The listbox is
+	 * `{uid}-listbox`, the trigger's value text `{uid}-value` and the error text `{uid}-error`.
+	 */
+	const uid = $props.id();
+	const listboxId = `${uid}-listbox`;
+	const valueId = `${uid}-value`;
+	const errorId = `${uid}-error`;
 
 	export interface SelectMultiProps {
 		/** HTML name attribute for the select (falls back to label, then auto-generated) */
@@ -196,7 +205,8 @@
 
 	function focus() {
 		open = true;
-		tick().then(focusTextbox);
+		// Without a search box the trigger is the field that drives the list
+		tick().then(() => (computedAllowSearch ? focusTextbox() : buttonElement?.focus()));
 	}
 
 	// Select any leftover filter text on reopen so typing replaces it
@@ -247,6 +257,8 @@
 		onchange?.(values);
 		onchangeRaw?.(rawValues);
 
+		announce(`${values.includes(actualOption.value) ? 'Added' : 'Removed'} ${actualOption.label}`);
+
 		if (closeOnSelection) {
 			open = false;
 		}
@@ -271,8 +283,42 @@
 	let comboBoxEl: ReturnType<typeof ComboBoxMulti> | undefined = $state(undefined);
 	let containerElement: HTMLElement | undefined = $state(undefined);
 	let textboxElement: HTMLElement | undefined = $state(undefined);
-	let buttonElement: HTMLElement;
+	let buttonElement: HTMLElement | undefined = $state(undefined);
+	/** The visible field box: the trigger plus the chips and clear button drawn over it */
+	let fieldElement: HTMLElement | undefined = $state(undefined);
 	let comboBoxKeyDown: ((e: KeyboardEvent) => void) | undefined = $state(undefined);
+	/** Id of the highlighted option, from the listbox */
+	let activeDescendant: string | undefined = $state(undefined);
+	let listOpen = $derived(open && !hideCombobox);
+
+	function openList() {
+		open = true;
+		if (computedAllowSearch) tick().then(focusTextbox);
+	}
+
+	/** Keys on the trigger button (a select-only combobox) */
+	function onTriggerKeyDown(e: KeyboardEvent) {
+		if (!open) {
+			// ArrowDown / ArrowUp (with or without Alt) open the list; Enter and Space click
+			if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+				e.preventDefault();
+				openList();
+			}
+			return;
+		}
+		if (e.key === ' ' && !computedAllowSearch) {
+			// Space toggles the highlighted option instead of clicking (closing) the trigger
+			e.preventDefault();
+			comboBoxEl?.handleKeyDown?.(new KeyboardEvent('keydown', { key: 'Enter' }));
+			return;
+		}
+		onKeyDown(e);
+	}
+
+	/** Stop a Space that toggled an option from also clicking the trigger on release */
+	function onTriggerKeyUp(e: KeyboardEvent) {
+		if (e.key === ' ' && open && !computedAllowSearch) e.preventDefault();
+	}
 
 	function onKeyDown(e: KeyboardEvent) {
 		if (!open) return;
@@ -294,12 +340,69 @@
 		comboBoxEl?.handleKeyDown?.(e);
 	}
 
+	/**
+	 * The list isn't in the tab order (focus stays in the field), so close it when focus leaves
+	 * the field for another element, e.g. on Tab. Ignores focus moving nowhere (relatedTarget
+	 * null), which clickOutside handles for mouse users.
+	 */
+	function onFocusOut(e: FocusEvent) {
+		const next = e.relatedTarget as Node | null;
+		if (open && next && !containerElement?.contains(next)) open = false;
+	}
+
 	function closePopover(e: MouseEvent) {
 		if (textboxElement && textboxElement.contains(e.target as HTMLElement)) return;
-		if (buttonElement.contains(e.target as HTMLElement)) return;
+		// The trigger toggles the list itself; the chips and clear button handle their own clicks
+		if (fieldElement?.contains(e.target as HTMLElement)) return;
 
 		open = false;
 	}
+
+	/**
+	 * A click on the FormGroup label would click (toggle) the trigger it labels. Focus the
+	 * trigger instead, like the label of a native <select>.
+	 */
+	function onLabelClick(e: MouseEvent) {
+		const target = e.target as Element | null;
+		if (!target?.closest?.(`label[for="${uid}"]`)) return;
+		e.preventDefault();
+		buttonElement?.focus();
+	}
+
+	/** Focus the field after the focused chip or clear button was removed */
+	function refocusField() {
+		tick().then(() => {
+			if (document.activeElement && document.activeElement !== document.body) return;
+			if (open && computedAllowSearch) focusTextbox();
+			else buttonElement?.focus({ preventScroll: true });
+		});
+	}
+
+	function removeChip(value: ComboBoxItem) {
+		onSelection(value);
+		open = false;
+		refocusField();
+	}
+
+	function clearAll() {
+		values = [];
+		internalValues = [];
+		rawValues = [];
+
+		onchange?.(values);
+		onchangeRaw?.(rawValues);
+
+		core.allGroups.flatMap((x) => x.items).forEach((x) => (x.selected = false));
+		announce('All selections removed');
+		refocusField();
+	}
+
+	/** The trigger's value, read after the label as its accessible name */
+	let valueText = $derived.by(() => {
+		if (core.preloading) return 'Loading...';
+		if (isEmpty) return placeholder.trim();
+		return rawValues.map((x) => x.label).join(', ');
+	});
 
 	const extraClasses: string[] = $derived.by(() => {
 		const classes = [];
@@ -312,40 +415,55 @@
 	});
 </script>
 
+<!-- The capture listener only redirects a click on the label to focusing the trigger -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div
 	class="select-container {containerClass}"
 	class:mb-[1px]={computedAllowSearch && open && !isEmpty}
 	bind:this={containerElement}
+	onfocusout={onFocusOut}
+	onclickcapture={onLabelClick}
 >
-	<FormGroup {label} {required} {tooltipContent} {tooltipLocation}>
-		<button
-			type="button"
-			bind:this={buttonElement}
-			onclick={() => {
-				open = !open;
-				if (open && computedAllowSearch) {
-					tick().then(focusTextbox);
-				}
-			}}
-			onkeydown={(e) => onKeyDown(e)}
-			name={resolvedName}
-			disabled={core.preloading || disabled}
-			class="select {extraClasses} {classes}"
-		>
+	<FormGroup id={uid} {label} {required} {tooltipContent} {tooltipLocation}>
+		<!-- The trigger covers the whole box; the chips' remove buttons and the clear button sit
+		     above it as siblings, since interactive content can't be nested in a button. -->
+		<div class="select {extraClasses} {classes}" bind:this={fieldElement}>
+			<button
+				type="button"
+				id={uid}
+				bind:this={buttonElement}
+				onclick={() => {
+					if (open) open = false;
+					else openList();
+				}}
+				onkeydown={onTriggerKeyDown}
+				onkeyup={onTriggerKeyUp}
+				name={resolvedName}
+				disabled={core.preloading || disabled}
+				class="select-trigger"
+				role="combobox"
+				aria-labelledby={label ? `${uid}-label ${valueId}` : valueId}
+				aria-haspopup="listbox"
+				aria-expanded={open}
+				aria-controls={listOpen ? listboxId : undefined}
+				aria-activedescendant={listOpen && !computedAllowSearch ? activeDescendant : undefined}
+				aria-required={required || undefined}
+				aria-invalid={showError || undefined}
+				aria-describedby={showError && errorText ? errorId : undefined}
+			>
+				<span class="sr-only" id={valueId}>{valueText}</span>
+			</button>
 			{#if isEmpty || core.preloading}
-				<span class="placeholder">{core.preloading ? 'Loading...' : placeholder}</span>
+				<span class="placeholder" aria-hidden="true">
+					{core.preloading ? 'Loading...' : placeholder}
+				</span>
 			{:else}
 				<div class="selected-items">
 					{#each rawValues as value}
 						{#if disabled}
 							<Badge>{value.label}</Badge>
 						{:else}
-							<Badge
-								ondelete={() => {
-									onSelection(value);
-									tick().then(() => (open = false));
-								}}
-							>
+							<Badge deleteLabel={`Remove ${value.label}`} ondelete={() => removeChip(value)}>
 								{value.label}
 							</Badge>
 						{/if}
@@ -362,18 +480,8 @@
 						variant="secondary-subtle"
 						svg={iconX}
 						size="0.75rem"
-						onclick={(e: MouseEvent) => {
-							values = [];
-							internalValues = [];
-							rawValues = [];
-
-							onchange?.(values);
-							onchangeRaw?.(rawValues);
-
-							core.allGroups.flatMap((x) => x.items).forEach((x) => (x.selected = false));
-
-							e.stopPropagation();
-						}}
+						ariaLabel="Clear all"
+						onclick={clearAll}
 					/>
 				</div>
 			{:else}
@@ -381,7 +489,7 @@
 					<Icon svg={selectorSvg} size="1rem" />
 				</div>
 			{/if}
-		</button>
+		</div>
 	</FormGroup>
 	{#if open}
 		<!-- Rendered in the top layer so a scrolling Dialog body cannot clip it -->
@@ -398,12 +506,23 @@
 						placeholder="Start typing to search..."
 						disabled={core.preloading}
 						autocomplete="off"
+						aria-label={label ? `Search ${label}` : 'Search options'}
+						role="combobox"
+						aria-autocomplete="list"
+						aria-expanded={listOpen}
+						aria-controls={listOpen ? listboxId : undefined}
+						aria-activedescendant={listOpen ? activeDescendant : undefined}
 						oninput={() => onFilterChange(filterString)}
 						onkeydown={onKeyDown}
 					/>
 				{/if}
 				<ComboBoxMulti
 					bind:this={comboBoxEl}
+					bind:activeDescendant
+					id={listboxId}
+					labelledby={label ? `${uid}-label` : undefined}
+					label={label || undefined}
+					multiple
 					{filterString}
 					values={rawValues}
 					{onSelection}
@@ -419,7 +538,7 @@
 		</div>
 	{/if}
 	{#if showError && errorText}
-		<div class="text-error text-xs">{errorText}</div>
+		<div class="text-error text-xs" id={errorId}>{errorText}</div>
 	{/if}
 </div>
 
@@ -451,10 +570,27 @@
 				disabled:bg-main-border disabled:cursor-not-allowed */
 	}
 
-	.select:focus {
-		border-color: var(--accent-color);
+	/* The trigger fills the box (behind the chips), so a click anywhere in it toggles the list */
+	.select-trigger {
+		position: absolute;
+		inset: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		border-radius: inherit;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		cursor: inherit;
+	}
+
+	.select-trigger:focus {
 		outline: 2px solid transparent;
 		outline-offset: 2px;
+	}
+
+	.select:has(> .select-trigger:focus) {
+		border-color: var(--accent-color);
 	}
 
 	.select-icon {
@@ -462,6 +598,7 @@
 		right: 0.5rem;
 		width: 1rem;
 		display: flex;
+		pointer-events: none;
 	}
 
 	.btn-clear-container {
@@ -487,6 +624,7 @@
 
 	.placeholder {
 		color: var(--placeholder-color);
+		pointer-events: none;
 	}
 
 	.disabled {
@@ -495,10 +633,17 @@
 		background-color: var(--border-color);
 	}
 
+	/* Above the trigger; only the remove buttons take clicks, the rest falls through to it */
 	.selected-items {
+		position: relative;
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.25rem;
+		pointer-events: none;
+	}
+
+	.selected-items :global(.badge-button) {
+		pointer-events: auto;
 	}
 
 	.loader {
@@ -506,6 +651,7 @@
 		right: 0.65rem;
 		width: 1rem;
 		top: 0.375rem;
+		pointer-events: none;
 	}
 
 	.show-error {

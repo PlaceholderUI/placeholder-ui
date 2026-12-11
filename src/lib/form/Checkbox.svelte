@@ -6,15 +6,15 @@
 		name?: string;
 		/** Label text displayed next to the checkbox */
 		label?: string;
-		/** Mark field as required (shows asterisk) */
+		/** Mark field as required (sets `required` on the input and shows an asterisk) */
 		required?: boolean;
 		/** Additional CSS classes */
 		class?: string;
-		/** Custom ID for the input element */
+		/** Custom ID for the input element (generated when omitted). The error text gets `{id}-error`. */
 		inputId?: string;
 		/** Disable the checkbox */
 		disabled?: boolean;
-		/** Show error state styling */
+		/** Show error state styling (also sets `aria-invalid` on the input) */
 		showError?: boolean;
 		/** Error message to display */
 		errorText?: string;
@@ -28,7 +28,7 @@
 		onchange?: (e: boolean) => void;
 		/** Accessible label for screen readers (use when no visible label) */
 		ariaLabel?: string;
-		/** Simple tooltip text */
+		/** Simple tooltip text, shown from an info button after the label */
 		tooltipText?: string;
 		/** Position of the tooltip */
 		tooltipLocation?: 'top' | 'bottom' | 'left' | 'right';
@@ -61,72 +61,142 @@
 	}: CheckboxProps = $props();
 
 	const autoName = `checkbox-${crypto.randomUUID()}`;
-	const nonce = Math.random().toString(36).substring(2, 15);
+	const uid = $props.id();
 
 	let resolvedName = $derived((name || label || autoName).replace(/[^a-zA-Z0-9_\-:.]/g, '_'));
 
-	const id = $derived(inputId ? inputId : label ? `input-${label}` : `input-${nonce}`);
+	/** `inputId`, else a generated, SSR-stable id. Never derived from the label, which can repeat. */
+	const id = $derived(inputId || uid);
+	const errorId = $derived(`${id}-error`);
+	const errorShown = $derived(showError && !!errorText);
+	/**
+	 * `showError` drives the invalid state. A required box that is still unchecked would otherwise
+	 * be announced as invalid by Chrome from page load, before the user has done anything.
+	 */
+	const invalidState = $derived(showError ? 'true' : required ? 'false' : undefined);
 
 	let inputEl = $state<HTMLInputElement>();
 	$effect(() => {
 		if (inputEl) inputEl.indeterminate = indeterminate;
 	});
+
+	function addToken(el: Element, attr: string, token: string) {
+		const tokens = (el.getAttribute(attr) ?? '').split(/\s+/).filter(Boolean);
+		if (!tokens.includes(token)) el.setAttribute(attr, [...tokens, token].join(' '));
+	}
+
+	function removeToken(el: Element, attr: string, token: string) {
+		const tokens = (el.getAttribute(attr) ?? '').split(/\s+/).filter((t) => t && t !== token);
+		if (tokens.length) el.setAttribute(attr, tokens.join(' '));
+		else el.removeAttribute(attr);
+	}
+
+	// Link the error text while it shows. Added as a token rather than rendered as an attribute,
+	// so it merges with tokens a wrapping Tooltip adds at runtime instead of overwriting them.
+	$effect(() => {
+		const el = inputEl;
+		const token = errorId;
+		if (!el || !errorShown) return;
+		addToken(el, 'aria-describedby', token);
+		return () => removeToken(el, 'aria-describedby', token);
+	});
 </script>
 
 <div class="checkbox-container {disabled ? 'disabled' : ''}">
-	<label for={id}>
-		{#if controlled}
-			<input
-				bind:this={inputEl}
-				class="checkbox text-base accent-accent mr-1 {showError && 'error'} {classes}"
-				type="checkbox"
-				{id}
-				name={resolvedName}
-				{disabled}
-				{checked}
-				aria-label={ariaLabel}
-				onchange={(e) => {
-					e.currentTarget.checked = checked;
-					onchange?.(!checked);
-				}}
-			/>
-		{:else}
-			<input
-				bind:this={inputEl}
-				class="checkbox text-base accent-accent mr-1 {showError && 'error'} {classes}"
-				type="checkbox"
-				{id}
-				name={resolvedName}
-				{disabled}
-				bind:checked
-				aria-label={ariaLabel}
-				onchange={() => onchange?.(checked)}
-			/>
-		{/if}
-		<span class="label-text">
-			{label}
-			{#if required}
-				<span class="required">*</span>
+	<div class="checkbox-row">
+		<label for={id}>
+			{#if controlled}
+				<input
+					bind:this={inputEl}
+					class="checkbox text-base accent-accent mr-1 {showError ? 'error' : ''} {classes}"
+					type="checkbox"
+					{id}
+					name={resolvedName}
+					{disabled}
+					{required}
+					{checked}
+					aria-label={ariaLabel}
+					aria-invalid={invalidState}
+					onchange={(e) => {
+						e.currentTarget.checked = checked;
+						onchange?.(!checked);
+					}}
+				/>
+			{:else}
+				<input
+					bind:this={inputEl}
+					class="checkbox text-base accent-accent mr-1 {showError ? 'error' : ''} {classes}"
+					type="checkbox"
+					{id}
+					name={resolvedName}
+					{disabled}
+					{required}
+					bind:checked
+					aria-label={ariaLabel}
+					aria-invalid={invalidState}
+					onchange={() => onchange?.(checked)}
+				/>
 			{/if}
-			{#if tooltipContent || tooltipText}
-				<Tooltip {tooltipContent} location={tooltipLocation} text={tooltipText}>
+			<span class="label-text">
+				{label}
+				{#if required}
+					<!-- The input carries required; the asterisk is visual only -->
+					<span class="required" aria-hidden="true">*</span>
+				{/if}
+			</span>
+		</label>
+		{#if tooltipContent || tooltipText}
+			<!-- Outside the label: a button inside a <label> is invalid, and it must be focusable so
+			     keyboard and screen reader users can reach the tooltip -->
+			<Tooltip {tooltipContent} location={tooltipLocation} text={tooltipText}>
+				<button type="button" class="info-button" aria-label="More information">
 					<Icon svg={iconInfoCircle} size="1em" stroke="var(--accent-color)" />
-				</Tooltip>
-			{/if}
-		</span>
-	</label>
-	{#if showError && errorText}
-		<div class="error-text">{errorText}</div>
+				</button>
+			</Tooltip>
+		{/if}
+	</div>
+	{#if errorShown}
+		<div class="error-text" id={errorId}>{errorText}</div>
 	{/if}
 </div>
 
 <style>
+	.checkbox-row {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		gap: 0.25rem;
+	}
+
+	.info-button {
+		display: inline-flex;
+		align-items: center;
+		padding: 0;
+		margin: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+		border-radius: var(--ui-radius-sm);
+	}
+
+	.info-button:focus-visible {
+		outline: 2px solid var(--ui-focus-color);
+		outline-offset: 2px;
+	}
+
 	label {
 		display: flex;
 		flex-direction: row;
 		align-items: center;
 		user-select: none;
 		cursor: pointer;
+	}
+
+	/* Without a tooltip button the label spans the row, so the whole row stays clickable */
+	label:last-child {
+		flex-grow: 1;
 	}
 
 	.disabled label,

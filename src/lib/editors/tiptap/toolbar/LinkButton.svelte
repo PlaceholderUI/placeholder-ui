@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Editor } from '@tiptap/core';
-	import ToolbarButton from './ToolbarButton.svelte';
+	import ToolbarButton, { trackEditor } from './ToolbarButton.svelte';
 	import { iconLink } from '#lib/icon/index.js';
 
 	interface Props {
@@ -66,14 +66,27 @@
 		linkOpenInNewTab = false;
 	};
 
+	const closeLinkInput = () => {
+		showLinkInput = false;
+		linkUrl = '';
+		linkOpenInNewTab = false;
+		// Return focus to the editor (restoring its selection) instead of leaving it on <body>.
+		editor.commands.focus();
+	};
+
 	const handleLinkKeydown = (e: KeyboardEvent) => {
 		if (e.key === 'Enter') {
 			e.preventDefault();
 			setLink();
-		} else if (e.key === 'Escape') {
-			showLinkInput = false;
-			linkUrl = '';
-			linkOpenInNewTab = false;
+		}
+	};
+
+	// Escape anywhere in the popup closes it; stop it here so an enclosing dialog stays open.
+	const handleDropdownKeydown = (e: KeyboardEvent) => {
+		if (e.key === 'Escape' && !e.defaultPrevented) {
+			e.preventDefault();
+			e.stopPropagation();
+			closeLinkInput();
 		}
 	};
 </script>
@@ -82,12 +95,21 @@
 	<ToolbarButton
 		icon={iconLink}
 		title="Link"
-		active={editor.isActive('link')}
+		active={trackEditor(editor).isActive('link')}
+		expanded={showLinkInput}
+		haspopup="dialog"
 		onclick={toggleLink}
 	/>
 
 	{#if showLinkInput}
-		<div class="link-dropdown" bind:this={linkDropdownElement}>
+		<div
+			class="link-dropdown"
+			role="dialog"
+			aria-label="Link"
+			tabindex="-1"
+			bind:this={linkDropdownElement}
+			onkeydown={handleDropdownKeydown}
+		>
 			<div class="link-input-row">
 				<input
 					type="text"
@@ -95,12 +117,27 @@
 					bind:value={linkUrl}
 					onkeydown={handleLinkKeydown}
 					placeholder="Enter URL"
+					aria-label="Link URL"
 					class="link-input"
 				/>
-				<button type="button" onclick={setLink} class="link-submit-button" title="Apply">✓</button>
-				{#if editor.isActive('link')}
-					<button type="button" onclick={removeLink} class="link-remove-button" title="Remove Link">
-						✕
+				<button
+					type="button"
+					onclick={setLink}
+					class="link-submit-button"
+					title="Apply"
+					aria-label="Apply link"
+				>
+					<span aria-hidden="true">✓</span>
+				</button>
+				{#if trackEditor(editor).isActive('link')}
+					<button
+						type="button"
+						onclick={removeLink}
+						class="link-remove-button"
+						title="Remove Link"
+						aria-label="Remove link"
+					>
+						<span aria-hidden="true">✕</span>
 					</button>
 				{/if}
 			</div>

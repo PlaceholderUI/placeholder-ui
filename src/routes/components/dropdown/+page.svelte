@@ -148,7 +148,10 @@
 				<strong>Basic Dropdowns:</strong>
 				<p>Actions: {basicDropdownOpen ? 'Open' : 'Closed'}</p>
 				<p>File Menu: {fileDropdownOpen ? 'Open' : 'Closed'}</p>
-				<p class="note">Click outside the dropdowns to close them.</p>
+				<p class="note">
+					Click outside the dropdowns or press <kbd>Escape</kbd> to close them. Escape returns focus to
+					the trigger button.
+				</p>
 			</div>
 		</div>
 	</Paper>
@@ -289,6 +292,15 @@
 						links={contextMenuActions}
 						bind:show={contextDropdownOpen}
 					/>
+					<p>
+						Icon-only trigger: pass <code>ariaLabel</code> so the button still has a name.
+					</p>
+					<Dropdown
+						label={undefined}
+						ariaLabel="More item options"
+						buttonSvg={iconHamburger}
+						links={contextMenuActions}
+					/>
 				</div>
 			</div>
 		</div>
@@ -355,7 +367,10 @@
 				<li><strong>Link integration:</strong> Built-in support for navigation links</li>
 				<li><strong>Theme support:</strong> Colors adapt to light/dark mode</li>
 				<li><strong>Click outside:</strong> Automatically closes when clicking elsewhere</li>
-				<li><strong>Keyboard accessible:</strong> Full keyboard navigation support</li>
+				<li>
+					<strong>Keyboard accessible:</strong> The trigger reports
+					<code>aria-expanded</code>, the links follow it in Tab order, and Escape closes the menu
+				</li>
 				<li><strong>Z-index management:</strong> Proper layering above other content</li>
 				<li><strong>Responsive design:</strong> Adapts to different screen sizes</li>
 				<li><strong>Event propagation:</strong> Prevents unwanted event bubbling</li>

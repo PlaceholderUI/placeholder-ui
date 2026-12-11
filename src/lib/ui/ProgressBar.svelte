@@ -27,6 +27,18 @@
 		animated?: boolean;
 		/** Additional CSS classes */
 		class?: string;
+		/**
+		 * Accessible name for the progress bar (aria-label). Ignored when `ariaLabelledby` is set.
+		 * Defaults to "Progress" when neither this nor `ariaLabelledby` is given.
+		 */
+		ariaLabel?: string;
+		/** Id(s) of the element(s) that name the progress bar (aria-labelledby), e.g. a heading. */
+		ariaLabelledby?: string;
+		/**
+		 * Text announced for the current value (aria-valuetext). Defaults to `label` in simple mode
+		 * and to a list of the segments (e.g. "Done 40%, In progress 20%") in multi-segment mode.
+		 */
+		ariaValuetext?: string;
 	}
 
 	let {
@@ -37,35 +49,69 @@
 		size = 'md',
 		rounded = true,
 		animated = true,
-		class: classes = ''
+		class: classes = '',
+		ariaLabel = undefined,
+		ariaLabelledby = undefined,
+		ariaValuetext = undefined
 	}: ProgressBarProps = $props();
 
-	let clampedValue = $derived(Math.min(100, Math.max(0, value)));
+	const clamp = (n: number) => Math.min(100, Math.max(0, Number.isFinite(n) ? n : 0));
+
+	let clampedValue = $derived(clamp(value));
 	let isMultiSegment = $derived(segments !== undefined && segments.length > 0);
+
+	/** Overall value reported to assistive technology: the clamped sum of all segments. */
+	let currentValue = $derived(
+		isMultiSegment && segments
+			? clamp(segments.reduce((sum, s) => sum + clamp(s.value), 0))
+			: clampedValue
+	);
+
+	/** Spoken segment text: the label, with the percentage appended unless the label has one. */
+	function segmentText(segment: ProgressBarSegment): string {
+		const percent = `${Math.round(clamp(segment.value))}%`;
+		const text = segment.label?.trim();
+		if (!text) return percent;
+		return text.includes('%') ? text : `${text} ${percent}`;
+	}
+
+	let valueText = $derived(
+		ariaValuetext ||
+			(isMultiSegment && segments
+				? segments.map(segmentText).join(', ')
+				: label?.trim()
+					? label
+					: undefined)
+	);
+
+	let accessibleLabel = $derived(ariaLabelledby ? undefined : ariaLabel || 'Progress');
 </script>
 
 <div
 	class="progress-bar size-{size} {rounded ? 'rounded' : ''} {classes}"
 	role="progressbar"
-	aria-valuenow={isMultiSegment ? undefined : clampedValue}
+	aria-label={accessibleLabel}
+	aria-labelledby={ariaLabelledby || undefined}
+	aria-valuenow={currentValue}
 	aria-valuemin={0}
 	aria-valuemax={100}
+	aria-valuetext={valueText}
 >
 	{#if isMultiSegment && segments}
 		{#each segments as segment}
 			<div
 				class="segment {segment.variant ?? 'primary'} {animated ? 'animated' : ''}"
-				style="width: {Math.min(100, Math.max(0, segment.value))}%"
+				style="width: {clamp(segment.value)}%"
 			>
 				{#if segment.label}
-					<span class="label">{segment.label}</span>
+					<span class="label" aria-hidden="true">{segment.label}</span>
 				{/if}
 			</div>
 		{/each}
 	{:else}
 		<div class="fill {variant} {animated ? 'animated' : ''}" style="width: {clampedValue}%">
 			{#if label}
-				<span class="label">{label}</span>
+				<span class="label" aria-hidden="true">{label}</span>
 			{/if}
 		</div>
 	{/if}

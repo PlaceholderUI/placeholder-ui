@@ -6,7 +6,10 @@
 	import iconDownload from '../icon/download.svg?raw';
 
 	export interface DropzoneProps {
-		/** Show loading state */
+		/**
+		 * Show loading state. The dropzone stays focusable (aria-disabled and aria-busy) but ignores
+		 * clicks, Enter/Space and drops until loading ends
+		 */
 		loading?: boolean;
 		/** Disable the dropzone without showing the loading state */
 		disabled?: boolean;
@@ -36,6 +39,11 @@
 		height?: string;
 		/** Custom content rendered inside the dropzone instead of the label */
 		children?: Snippet;
+		/**
+		 * Accessible name for the dropzone button. Only needed when custom `children` contain no
+		 * text; otherwise the visible label (or the children's text) names the button
+		 */
+		ariaLabel?: string;
 	}
 
 	let {
@@ -53,13 +61,21 @@
 		sublabel,
 		width,
 		height,
-		children
+		children,
+		ariaLabel
 	}: DropzoneProps = $props();
 
+	const uid = $props.id();
+	const labelId = `${uid}-label`;
+	const sublabelId = `${uid}-sublabel`;
+
 	let fileInput: HTMLInputElement;
+	let button = $state<HTMLButtonElement>();
+	/** Loading ignores activation and drops without natively disabling (and so blurring) the button */
+	let inactive = $derived(loading || disabled);
 	// Counter instead of a boolean: dragleave fires when crossing child elements
 	let dragDepth = $state(0);
-	let dragOver = $derived(dragDepth > 0);
+	let dragOver = $derived(dragDepth > 0 && !inactive);
 	let labelText = $derived(
 		dragOver ? 'Drop files here' : label || 'Click to upload or drag and drop'
 	);
@@ -71,6 +87,38 @@
 		if (maxSize) hints.push(`up to ${formatBytes(maxSize)}`);
 		return hints.length ? hints.join(' · ') : '';
 	});
+
+	// Custom children name the button with their own content. When they hold nothing that can
+	// name it (e.g. an icon only), fall back to the label text so the button is never nameless
+	let childrenNamed = $state(true);
+	$effect(() => {
+		if (!button || !children || loading) return;
+		const el = button;
+		const check = () =>
+			(childrenNamed =
+				!!el.textContent?.trim() ||
+				!!el.querySelector('[aria-label]:not([aria-label=""]), img[alt]:not([alt=""])'));
+		check();
+		const observer = new MutationObserver(check);
+		observer.observe(el, {
+			childList: true,
+			subtree: true,
+			characterData: true,
+			attributes: true,
+			attributeFilter: ['aria-label', 'alt']
+		});
+		return () => observer.disconnect();
+	});
+
+	let showDefaultContent = $derived(!loading && !children);
+	// The default content is named by its visible label span (and described by the sublabel).
+	// While loading only the spinner shows, so the label text names the button directly
+	let buttonAriaLabel = $derived(
+		ariaLabel ||
+			(loading || (children && !childrenNamed)
+				? label || 'Click to upload or drag and drop'
+				: undefined)
+	);
 
 	function formatBytes(bytes: number): string {
 		if (bytes < 1024) return `${bytes} B`;
@@ -110,7 +158,7 @@
 	function handleDrop(event: DragEvent) {
 		event.preventDefault();
 		dragDepth = 0;
-		if (loading || disabled) return;
+		if (inactive) return;
 		const files = event.dataTransfer?.files;
 		if (files?.length) submitFiles(Array.from(files));
 	}
@@ -123,6 +171,17 @@
 	function handleDragLeave(event: DragEvent) {
 		event.preventDefault();
 		dragDepth = Math.max(0, dragDepth - 1);
+	}
+
+	function handleDragOver(event: DragEvent) {
+		// Always cancel so a file dropped while loading isn't opened by the browser
+		event.preventDefault();
+		if (inactive && event.dataTransfer) event.dataTransfer.dropEffect = 'none';
+	}
+
+	function handleClick() {
+		if (inactive) return;
+		fileInput.click();
 	}
 
 	function handleInputChange(event: Event) {
@@ -147,14 +206,18 @@
 	class:dragover={dragOver}
 	style:width
 	style:height
-	disabled={loading || disabled}
-	aria-busy={loading}
-	aria-label={labelText}
+	{disabled}
+	aria-disabled={loading && !disabled ? 'true' : undefined}
+	aria-busy={loading ? 'true' : undefined}
+	aria-label={buttonAriaLabel}
+	aria-labelledby={showDefaultContent && !ariaLabel ? labelId : undefined}
+	aria-describedby={showDefaultContent && sublabelText ? sublabelId : undefined}
+	bind:this={button}
 	ondragenter={handleDragEnter}
-	ondragover={(ev) => ev.preventDefault()}
+	ondragover={handleDragOver}
 	ondragleave={handleDragLeave}
 	ondrop={handleDrop}
-	onclick={() => fileInput.click()}
+	onclick={handleClick}
 >
 	{#if loading}
 		<Loader />
@@ -163,9 +226,9 @@
 	{:else}
 		<span class="dropzone-content">
 			<Icon svg={iconSvg} size="2rem" class="dropzone-icon" />
-			<span class="dropzone-label">{labelText}</span>
+			<span class="dropzone-label" id={labelId}>{labelText}</span>
 			{#if sublabelText}
-				<span class="dropzone-sublabel">{sublabelText}</span>
+				<span class="dropzone-sublabel" id={sublabelId}>{sublabelText}</span>
 			{/if}
 		</span>
 	{/if}
@@ -185,12 +248,13 @@
 		color: var(--text-color);
 	}
 
-	.dropzone:hover:not(:disabled),
+	.dropzone:hover:not(:disabled, [aria-disabled='true']),
 	.dropzone.dragover {
 		background: var(--page-bg);
 	}
 
-	.dropzone:disabled {
+	.dropzone:disabled,
+	.dropzone[aria-disabled='true'] {
 		cursor: not-allowed;
 		opacity: 0.65;
 	}

@@ -49,7 +49,7 @@
 
 	<Paper title="Prefilled Time">
 		<div class="form-grid">
-			<TimePicker label="Appointment Time" bind:value={prefilledTime} />
+			<TimePicker label="Appointment Time" required bind:value={prefilledTime} />
 			<div class="date-info">
 				<strong>Selected Time:</strong>
 				<p>Raw: {prefilledTime}</p>

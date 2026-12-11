@@ -222,6 +222,7 @@
 						<ActionIcon
 							svg={iconCloudUpload}
 							variant="accent-subtle"
+							ariaLabel="Upload"
 							onclick={() => simulateAsyncOperation('uploading', 3000)}
 						/>
 					{/if}
@@ -237,6 +238,7 @@
 						<ActionIcon
 							svg={iconRefresh}
 							variant="secondary-subtle"
+							ariaLabel="Refresh data"
 							onclick={() => simulateAsyncOperation('refreshing', 1500)}
 						/>
 					{/if}

@@ -82,7 +82,7 @@
 	let taskPriority = 'medium';
 	let projectStatus = 'active';
 	let textAlignment = 'left';
-	let booleanValue = 'true';
+	let booleanValue = 'yes';
 	let itemSize = 'm';
 
 	// Dashboard example state
@@ -170,6 +170,22 @@
 	function clearLog() {
 		changeLog = [];
 	}
+
+	// Disabled options and unlabelled (ariaLabel) example
+	let plan = 'team';
+	let zoom = 'fit';
+
+	const planOptions: ComboBoxItem[] = [
+		{ label: 'Free', value: 'free' },
+		{ label: 'Team', value: 'team' },
+		{ label: 'Enterprise', value: 'enterprise', disabled: true }
+	];
+
+	const zoomOptions: ComboBoxItem[] = [
+		{ label: 'Fit', value: 'fit' },
+		{ label: '100%', value: '100' },
+		{ label: '200%', value: '200' }
+	];
 
 	// Programmatic recalculation example
 	let recalcControl: SegmentedControl;
@@ -277,7 +293,7 @@
 			</div>
 			<div class="control-info">
 				<strong>Values:</strong>
-				<p>Boolean: {booleanValue === 'true' ? 'Yes (true)' : 'No (false)'}</p>
+				<p>Boolean: {booleanValue === 'yes' ? 'Yes' : 'No'}</p>
 				<p>Priority: <span class="priority-{taskPriority}">{taskPriority}</span></p>
 				<p>Status: <span class="status-{projectStatus}">{projectStatus}</span></p>
 				<p>Size: {itemSize.toUpperCase()}</p>
@@ -440,6 +456,26 @@
   on:change={handleChange}
 />`}</code></pre> -->
 			</div>
+		</div>
+	</Paper>
+
+	<Paper title="Disabled Options and Accessibility">
+		<div class="recalc-section">
+			<p class="section-description">
+				The control is a radio group: Tab moves into it once, and the arrow keys, Home and End move
+				between segments and select them. Options with <code>disabled</code> are shown but skipped
+				and can't be selected. Without a visible <code>label</code>, pass <code>ariaLabel</code> to name
+				the group for screen readers.
+			</p>
+			<div class="inline-filter-row">
+				<div class="inline-filter-item">
+					<SegmentedControl label="Plan" options={planOptions} bind:value={plan} />
+				</div>
+				<div class="inline-filter-item">
+					<SegmentedControl ariaLabel="Zoom" options={zoomOptions} bind:value={zoom} />
+				</div>
+			</div>
+			<p class="note">Plan: {plan} • Zoom: {zoom}</p>
 		</div>
 	</Paper>
 

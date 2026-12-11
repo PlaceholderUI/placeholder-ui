@@ -141,6 +141,12 @@
 		canAdd = undefined
 	}: AutocompleteProps = $props();
 
+	/** Id for the input (its FormGroup label is `{uid}-label`) and the listbox (`{uid}-listbox`) */
+	const uid = $props.id();
+	const listboxId = `${uid}-listbox`;
+	/** Id of the highlighted option, from the listbox */
+	let activeDescendant: string | undefined = $state(undefined);
+
 	const core = new ComboBoxCore({
 		getFilter: () => filter,
 		getSearchFields: () => searchFields,
@@ -284,11 +290,18 @@
 	function onKeyDown(e: KeyboardEvent) {
 		if (!open) {
 			if (e.key === 'Enter') enterPressed?.(value);
+			// ArrowDown (and Alt+ArrowDown) reopens the list after Escape closed it
+			else if (e.key === 'ArrowDown') {
+				e.preventDefault();
+				open = true;
+			}
 			return;
 		}
 
 		if (e.key === 'Escape') {
+			// Only close the list: keep a surrounding Dialog or popup open and the typed text kept
 			e.preventDefault();
+			e.stopPropagation();
 			open = false;
 		} else {
 			selectionJustMade = false;
@@ -304,6 +317,16 @@
 		target?.select();
 	}
 
+	/**
+	 * The list isn't in the tab order (focus stays in the input), so close it when focus leaves
+	 * the input for another element, e.g. on Tab. Ignores focus moving nowhere (relatedTarget
+	 * null), which clickOutside handles for mouse users.
+	 */
+	function onFocusOut(e: FocusEvent) {
+		const next = e.relatedTarget as Node | null;
+		if (open && next && !containerElement?.contains(next)) open = false;
+	}
+
 	function closePopover(e: MouseEvent) {
 		if (textboxElement?.contains(e.target as HTMLElement)) return;
 
@@ -311,8 +334,9 @@
 	}
 </script>
 
-<div class="autocomplete-container" bind:this={containerElement}>
+<div class="autocomplete-container" bind:this={containerElement} onfocusout={onFocusOut}>
 	<Textbox
+		inputId={uid}
 		{name}
 		type="search"
 		{label}
@@ -329,6 +353,12 @@
 		loading={core.searching || core.preloading}
 		disabled={core.preloading || disabled}
 		autocomplete="off"
+		role="combobox"
+		aria-autocomplete="list"
+		aria-haspopup="listbox"
+		aria-expanded={open}
+		aria-controls={open ? listboxId : undefined}
+		aria-activedescendant={open ? activeDescendant : undefined}
 		{groupClass}
 		{leftIconSvg}
 		bind:value
@@ -347,6 +377,10 @@
 			<div class="autocomplete-panel-inner" use:clickOutside={closePopover}>
 				<ComboBoxMulti
 					bind:this={comboBoxEl}
+					bind:activeDescendant
+					id={listboxId}
+					labelledby={label ? `${uid}-label` : undefined}
+					label={label || undefined}
 					filterString={value}
 					values={rawValue ? [rawValue] : []}
 					{onSelection}

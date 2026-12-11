@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Editor, JSONContent } from '@tiptap/core';
-	import ToolbarButton from './ToolbarButton.svelte';
+	import ToolbarButton, { trackEditor } from './ToolbarButton.svelte';
 	import { iconButton } from '../../../icon/index.js';
 	import {
 		editorButtonClass,
@@ -10,10 +10,13 @@
 	} from '../buttonLink.js';
 
 	interface Props {
+		/** The TipTap editor the button inserts into and edits */
 		editor: Editor;
 	}
 
 	let { editor }: Props = $props();
+
+	const uid = $props.id();
 
 	let showDialog = $state(false);
 	let label = $state('');
@@ -42,7 +45,10 @@
 		{ value: 'lg', label: 'Large' }
 	];
 
-	const isButton = $derived(parseEditorButtonClass(editor.getAttributes('link').class) !== null);
+	/** Whether the cursor is in a button link (re-evaluated on every editor transaction). */
+	const isButton = $derived(
+		parseEditorButtonClass(trackEditor(editor).getAttributes('link').class) !== null
+	);
 
 	function selectionText(): string {
 		const { from, to } = editor.state.selection;
@@ -51,7 +57,8 @@
 
 	const toggleDialog = () => {
 		if (showDialog) {
-			closeDialog();
+			// Closed from the toolbar button: leave focus on that button.
+			closeDialog(false);
 			return;
 		}
 
@@ -115,7 +122,8 @@
 		closeDialog();
 	};
 
-	const closeDialog = () => {
+	/** Closes the dialog and, unless `restoreFocus` is false, returns focus to the editor. */
+	const closeDialog = (restoreFocus = true) => {
 		showDialog = false;
 		editing = false;
 		label = '';
@@ -123,34 +131,54 @@
 		variant = 'primary';
 		size = 'md';
 		openInNewTab = false;
+		// Return focus to the editor (restoring its selection) instead of leaving it on <body>.
+		if (restoreFocus) editor.commands.focus();
 	};
 
 	const handleKeydown = (event: KeyboardEvent) => {
 		if (event.key === 'Enter') {
 			event.preventDefault();
 			applyButton();
-		} else if (event.key === 'Escape') {
+		}
+	};
+
+	// Escape anywhere in the dialog closes it; stop it here so an enclosing dialog stays open.
+	const handleDialogKeydown = (event: KeyboardEvent) => {
+		if (event.key === 'Escape' && !event.defaultPrevented) {
 			event.preventDefault();
+			event.stopPropagation();
 			closeDialog();
-			editor.commands.focus();
 		}
 	};
 </script>
 
 <div style="position: relative; display: inline-block;">
-	<ToolbarButton icon={iconButton} title="Button" active={isButton} onclick={toggleDialog} />
+	<ToolbarButton
+		icon={iconButton}
+		title="Button"
+		active={isButton}
+		expanded={showDialog}
+		haspopup="dialog"
+		onclick={toggleDialog}
+	/>
 
 	{#if showDialog}
-		<div class="button-dialog" role="dialog" aria-label="Button">
+		<div
+			class="button-dialog"
+			role="dialog"
+			aria-labelledby="{uid}-title"
+			tabindex="-1"
+			onkeydown={handleDialogKeydown}
+		>
 			<div class="dialog-header">
-				<h4>{editing ? 'Edit button' : 'Insert button'}</h4>
+				<h4 id="{uid}-title">{editing ? 'Edit button' : 'Insert button'}</h4>
 			</div>
 
 			<div class="dialog-body">
 				<div class="form-group">
-					<label for="button-link-label">Text</label>
+					<label for="{uid}-label">Text</label>
 					<input
-						id="button-link-label"
+						id="{uid}-label"
 						type="text"
 						bind:this={labelInputElement}
 						bind:value={label}
@@ -161,9 +189,9 @@
 				</div>
 
 				<div class="form-group">
-					<label for="button-link-url">URL</label>
+					<label for="{uid}-url">URL</label>
 					<input
-						id="button-link-url"
+						id="{uid}-url"
 						type="text"
 						bind:this={urlInputElement}
 						bind:value={url}
@@ -174,12 +202,13 @@
 				</div>
 
 				<div class="form-group">
-					<span class="group-label" id="button-link-style">Style</span>
-					<div class="option-row" role="group" aria-labelledby="button-link-style">
+					<span class="group-label" id="{uid}-style">Style</span>
+					<div class="option-row" role="group" aria-labelledby="{uid}-style">
 						{#each variants as option (option.value)}
 							<button
 								class="editor-button editor-button-{option.value} editor-button-sm option-button"
 								class:selected={variant === option.value}
+								aria-pressed={variant === option.value}
 								onclick={() => (variant = option.value)}
 								type="button"
 							>
@@ -190,12 +219,13 @@
 				</div>
 
 				<div class="form-group">
-					<span class="group-label" id="button-link-size">Size</span>
-					<div class="option-row" role="group" aria-labelledby="button-link-size">
+					<span class="group-label" id="{uid}-size">Size</span>
+					<div class="option-row" role="group" aria-labelledby="{uid}-size">
 						{#each sizes as option (option.value)}
 							<button
 								class="size-button"
 								class:active={size === option.value}
+								aria-pressed={size === option.value}
 								onclick={() => (size = option.value)}
 								type="button"
 							>
@@ -216,7 +246,9 @@
 					<button class="btn btn-remove" onclick={removeButton} type="button">Remove</button>
 				{/if}
 				<span class="footer-spacer"></span>
-				<button class="btn btn-secondary" onclick={closeDialog} type="button">Cancel</button>
+				<button class="btn btn-secondary" onclick={() => closeDialog()} type="button">
+					Cancel
+				</button>
 				<button class="btn btn-primary" onclick={applyButton} type="button">
 					{editing ? 'Apply' : 'Insert'}
 				</button>

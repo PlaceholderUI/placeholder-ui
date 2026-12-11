@@ -186,7 +186,15 @@
 				<li><strong>Visual feedback:</strong> Disabled dates are grayed out and unclickable</li>
 				<li><strong>Click outside to close:</strong> Calendar closes when clicking outside</li>
 				<li><strong>Theme support:</strong> Colors adapt to light/dark mode</li>
-				<li><strong>Accessible:</strong> Supports keyboard navigation and screen readers</li>
+				<li>
+					<strong>Keyboard support:</strong> Down Arrow in the field moves into the calendar; Arrow keys
+					move by day or week, Home/End to the start/end of the week, Page Up/Down by month (with Shift,
+					by year); Enter picks the day and Escape closes the calendar
+				</li>
+				<li>
+					<strong>Accessible:</strong> The calendar is a labelled dialog with a date grid; days are announced
+					with their full date and selected state
+				</li>
 			</ul>
 		</div>
 	</Paper>

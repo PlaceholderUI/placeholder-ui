@@ -16,8 +16,17 @@
 		noGap?: boolean;
 		/** Minimum height for the body section */
 		minBodyHeight?: string;
-		/** Callback when title is clicked */
+		/**
+		 * Callback when the title is activated. When set, the title text renders as a button
+		 * (keyboard operable, same look); clicks in the `buttons` area do not trigger it
+		 */
 		onTitleClick?: () => void;
+		/**
+		 * Exposes the title as a heading of this level (role="heading" + aria-level) so screen
+		 * reader users can navigate to it. Unset by default, so the title adds nothing to the
+		 * page outline
+		 */
+		headingLevel?: 2 | 3 | 4 | 5 | 6;
 		/** Action buttons displayed in the title bar */
 		buttons?: Snippet;
 		/** Main content of the paper */
@@ -32,7 +41,8 @@
 		noPadding = false,
 		noGap = false,
 		minBodyHeight,
-		onTitleClick = () => {},
+		onTitleClick,
+		headingLevel,
 		buttons,
 		children
 	}: PaperProps = $props();
@@ -40,10 +50,26 @@
 
 <div class="paper rounded {containerClass}">
 	{#if title}
-		<!-- svelte-ignore a11y_click_events_have_key_events -->
-		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<div class="paper-title {titleClass}" onclick={onTitleClick}>
-			<div class="paper-title-text">{title}</div>
+		<div class="paper-title {titleClass}">
+			{#if onTitleClick}
+				<div
+					class="paper-title-heading"
+					role={headingLevel ? 'heading' : undefined}
+					aria-level={headingLevel}
+				>
+					<button type="button" class="paper-title-text paper-title-action" onclick={onTitleClick}>
+						{title}
+					</button>
+				</div>
+			{:else}
+				<div
+					class="paper-title-text"
+					role={headingLevel ? 'heading' : undefined}
+					aria-level={headingLevel}
+				>
+					{title}
+				</div>
+			{/if}
 			<div class="paper-title-buttons">
 				{@render buttons?.()}
 			</div>
@@ -144,6 +170,38 @@
 	.paper-title-text {
 		padding: 0.5rem 0.75rem;
 		font-weight: 600;
+	}
+
+	/* Holds the title button (and the heading role, when set); fills the bar up to the buttons
+	   so the whole title area stays clickable */
+	.paper-title-heading {
+		display: flex;
+		flex: 1 1 auto;
+		min-width: 0;
+	}
+
+	/* The title as a button: reset the native button look so it matches the plain title */
+	.paper-title-action {
+		flex: 1 1 auto;
+		margin: 0;
+		border: 0;
+		border-radius: 0;
+		background: none;
+		color: inherit;
+		font-family: inherit;
+		font-size: inherit;
+		line-height: inherit;
+		letter-spacing: inherit;
+		text-align: start;
+		cursor: pointer;
+		-webkit-appearance: none;
+		appearance: none;
+	}
+
+	.paper-title-action:focus-visible {
+		outline: 0.125rem solid var(--ui-focus-color);
+		outline-offset: -0.125rem;
+		border-top-left-radius: var(--paper-inner-radius);
 	}
 
 	.paper-title-buttons {

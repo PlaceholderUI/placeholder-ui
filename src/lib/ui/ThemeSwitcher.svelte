@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { setTheme, themeState } from '#lib/theme.svelte.js';
+	import { announce } from '#lib/util/Announce.js';
 
 	import sunSvg from '#lib/icon/sun.svg?raw';
 	import moonSvg from '#lib/icon/moon.svg?raw';
@@ -26,11 +27,16 @@
 		system: sunMoonSvg
 	};
 
-	const tooltips = {
-		light: 'Light theme',
-		dark: 'Dark theme',
-		system: 'System theme'
+	const themeNames = {
+		light: 'Light',
+		dark: 'Dark',
+		system: 'System'
 	};
+
+	/** The theme the next press switches to */
+	function nextTheme(current: (typeof themeCycle)[number]) {
+		return themeCycle[(themeCycle.indexOf(current) + 1) % themeCycle.length];
+	}
 
 	// The server always renders the 'system' theme (no localStorage), but the client loads the
 	// saved theme at module load. Rendering the server values until mounted keeps the hydrated
@@ -42,24 +48,31 @@
 
 	const theme = $derived(mounted ? themeState.theme : 'system');
 	const isDarkMode = $derived(mounted ? themeState.isDarkMode : false);
+	// The accessible name stays the same on every press; the tooltip (also the button's
+	// description) gives the current theme and the one the next press switches to.
+	const tooltip = $derived(
+		`Theme: ${themeNames[theme]}. Switch to ${themeNames[nextTheme(theme)].toLowerCase()}`
+	);
 
 	function cycleTheme() {
-		const index = themeCycle.indexOf(themeState.theme);
-		setTheme(themeCycle[(index + 1) % themeCycle.length]);
+		const next = nextTheme(themeState.theme);
+		setTheme(next);
+		// Focus stays on the button, so its updated description is not re-read: announce the change.
+		announce(`Theme: ${themeNames[next]}`);
 	}
 </script>
 
 <div class="theme-switcher">
-	{#key theme}
-		<ActionIcon
-			variant={isDarkMode ? darkVariant : lightVariant}
-			svg={icons[theme]}
-			class="action-icon"
-			size="1.6em"
-			onclick={cycleTheme}
-			tooltip={tooltips[theme]}
-		/>
-	{/key}
+	<!-- Not wrapped in {#key}: recreating the button on each press would lose keyboard focus. -->
+	<ActionIcon
+		variant={isDarkMode ? darkVariant : lightVariant}
+		svg={icons[theme]}
+		class="action-icon"
+		size="1.6em"
+		onclick={cycleTheme}
+		ariaLabel="Change theme"
+		{tooltip}
+	/>
 </div>
 
 <style>

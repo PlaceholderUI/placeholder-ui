@@ -29,10 +29,12 @@
 
 <script lang="ts">
 	import Textbox from './Textbox.svelte';
+	import { tick } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import dayjs from '#lib/util/dayjs.js';
 	import { clickOutside } from '#lib/util/ClickOutside.js';
 	import { floating } from '#lib/util/Floating.js';
+	import { announce } from '#lib/util/Announce.js';
 	import ActionIcon from '#lib/ui/ActionIcon.svelte';
 	import { iconChevronLeft, iconChevronRight, iconX } from '#lib/icon/index.js';
 
@@ -50,7 +52,19 @@
 		onchange
 	}: DatePickerProps = $props();
 
-	const days = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+	const days = [
+		{ short: 'Mo', long: 'Monday' },
+		{ short: 'Tu', long: 'Tuesday' },
+		{ short: 'We', long: 'Wednesday' },
+		{ short: 'Th', long: 'Thursday' },
+		{ short: 'Fr', long: 'Friday' },
+		{ short: 'Sa', long: 'Saturday' },
+		{ short: 'Su', long: 'Sunday' }
+	];
+
+	const uid = $props.id();
+	const calendarId = `${uid}-calendar`;
+	const monthLabelId = `${uid}-month-label`;
 
 	// Parse min and max dates
 	const minDateParsed = $derived(minDate ? dayjs(minDate).startOf('date') : undefined);
@@ -196,15 +210,168 @@
 
 	function incrementFocusedMonth(value: number) {
 		focusedMonth = focusedMonth.add(value, 'month');
+		announce(focusedMonth.format('MMMM YYYY'));
 	}
 
 	// -----------------------------
 	// Control code
 
 	let textboxElement: HTMLElement | undefined = $state(undefined);
+	let containerElement: HTMLElement | undefined = $state(undefined);
+	let calendarElement: HTMLElement | undefined = $state(undefined);
+	let monthLabelElement: HTMLElement | undefined = $state(undefined);
 	let readableDate: string = $state('');
 	let showCalendar = $state(false);
 	let showYearPicker = $state(false);
+	/** Set while focus is moved back to the input on purpose, so that focus doesn't reopen the calendar */
+	let suppressOpen = false;
+
+	const calendarDays = $derived(calculateDays(selectedDate, focusedMonth));
+	const weeks = $derived(
+		Array.from({ length: Math.ceil(calendarDays.length / 7) }, (_, i) =>
+			calendarDays.slice(i * 7, i * 7 + 7)
+		)
+	);
+
+	/** Day the user last moved to with the keyboard; it keeps the tab stop while it is in view */
+	let activeDate: dayjs.Dayjs | undefined = $state(undefined);
+
+	/**
+	 * The one day in the grid that is in the Tab order (roving tabindex): the day last moved to,
+	 * else the selected day, else today, else the first enabled day of the shown month.
+	 */
+	const tabDate = $derived.by(() => {
+		const usable = (date: dayjs.Dayjs | undefined) =>
+			date !== undefined && date.isSame(focusedMonth, 'month') && isDateInRange(date);
+		if (usable(activeDate)) return activeDate;
+		if (usable(selectedDate)) return selectedDate;
+		if (usable(todayDate)) return todayDate;
+		const firstEnabled =
+			calendarDays.find((day) => !day.isDisabled && day.date.isSame(focusedMonth, 'month')) ??
+			calendarDays.find((day) => !day.isDisabled);
+		return firstEnabled?.date;
+	});
+
+	function openCalendar() {
+		if (!disabled) showCalendar = true;
+	}
+
+	function closeCalendar(returnFocus: boolean) {
+		showCalendar = false;
+		activeDate = undefined;
+		if (returnFocus) focusTrigger();
+	}
+
+	/** Move focus back to the input without reopening the calendar */
+	function focusTrigger() {
+		const input = textboxElement;
+		if (!input || document.activeElement === input) return;
+		suppressOpen = true;
+		input.focus();
+		suppressOpen = false;
+	}
+
+	/** Open the calendar and move focus into it (Down Arrow on the input) */
+	async function focusIntoCalendar() {
+		openCalendar();
+		await tick();
+		const target = showYearPicker
+			? (calendarElement?.querySelector<HTMLElement>(
+					'.year-button[aria-pressed="true"]:not(:disabled)'
+				) ?? calendarElement?.querySelector<HTMLElement>('.year-button:not(:disabled)'))
+			: calendarElement?.querySelector<HTMLElement>('.day-button[tabindex="0"]');
+		target?.focus();
+	}
+
+	/** Move the grid's tab stop and focus to `date`, clamped to min/max, changing month as needed */
+	async function moveToDate(date: dayjs.Dayjs) {
+		let next = date;
+		if (minDateParsed && next.isBefore(minDateParsed)) next = minDateParsed;
+		if (maxDateParsed && next.isAfter(maxDateParsed)) next = maxDateParsed;
+
+		activeDate = next;
+		if (!next.isSame(focusedMonth, 'month')) {
+			focusedMonth = next.startOf('month');
+			announce(focusedMonth.format('MMMM YYYY'));
+		}
+
+		await tick();
+		calendarElement
+			?.querySelector<HTMLElement>(`.day-button[data-date="${next.format('YYYY-MM-DD')}"]`)
+			?.focus();
+	}
+
+	/** Grid keyboard navigation (APG date picker dialog) */
+	function onGridKeydown(event: KeyboardEvent) {
+		const button = (event.target as HTMLElement).closest<HTMLElement>('.day-button[data-date]');
+		if (!button || event.altKey || event.ctrlKey || event.metaKey) return;
+
+		const current = dayjs(button.dataset.date);
+		const isPage = event.key === 'PageUp' || event.key === 'PageDown';
+		if (event.shiftKey && !isPage) return;
+
+		let next: dayjs.Dayjs;
+		switch (event.key) {
+			case 'ArrowLeft':
+				next = current.subtract(1, 'day');
+				break;
+			case 'ArrowRight':
+				next = current.add(1, 'day');
+				break;
+			case 'ArrowUp':
+				next = current.subtract(7, 'day');
+				break;
+			case 'ArrowDown':
+				next = current.add(7, 'day');
+				break;
+			case 'Home':
+				next = startOfWeek(current);
+				break;
+			case 'End':
+				next = startOfWeek(current).add(6, 'day');
+				break;
+			case 'PageUp':
+				next = current.subtract(1, event.shiftKey ? 'year' : 'month');
+				break;
+			case 'PageDown':
+				next = current.add(1, event.shiftKey ? 'year' : 'month');
+				break;
+			default:
+				return;
+		}
+
+		event.preventDefault();
+		void moveToDate(next);
+	}
+
+	function onContainerKeydown(event: KeyboardEvent) {
+		if (!showCalendar) return;
+
+		if (event.key === 'Escape') {
+			if (event.defaultPrevented) return;
+			// Keep a surrounding Dialog open: Escape only closes the calendar
+			event.preventDefault();
+			event.stopPropagation();
+			closeCalendar(true);
+			return;
+		}
+
+		if (!showYearPicker) onGridKeydown(event);
+	}
+
+	function onInputKeydown(event: KeyboardEvent) {
+		if (event.key === 'ArrowDown' && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+			event.preventDefault();
+			void focusIntoCalendar();
+		}
+	}
+
+	/** Close the calendar when focus moves to something outside the picker (Tab, Shift+Tab) */
+	function onContainerFocusout(event: FocusEvent) {
+		const next = event.relatedTarget as Node | null;
+		if (!showCalendar || !next || containerElement?.contains(next)) return;
+		closeCalendar(false);
+	}
 
 	// Year picker: show a range of years centered around the focused year
 	const yearRangeSize = 12;
@@ -218,9 +385,13 @@
 		return years;
 	}
 
-	function selectYear(year: number) {
+	async function selectYear(year: number) {
 		focusedMonth = focusedMonth.year(year);
 		showYearPicker = false;
+		announce(focusedMonth.format('MMMM YYYY'));
+		// The year buttons are gone: hand focus to the button that opened the year view
+		await tick();
+		monthLabelElement?.focus();
 	}
 
 	function isYearInRange(year: number) {
@@ -231,6 +402,7 @@
 
 	function incrementYearRange(delta: number) {
 		yearRangeStart += delta * yearRangeSize;
+		announce(`${yearRangeStart} to ${yearRangeStart + yearRangeSize - 1}`);
 	}
 
 	function toggleYearPicker() {
@@ -247,7 +419,7 @@
 		const target = event.target as HTMLElement;
 
 		if (!textboxElement?.contains(target)) {
-			showCalendar = false;
+			closeCalendar(false);
 		}
 	}
 
@@ -280,13 +452,21 @@
 		}
 
 		setDate(date, false, false);
-		showCalendar = false;
+		// The day button is about to disappear: give focus back to the input
+		closeCalendar(true);
 
 		event.stopPropagation();
 	}
 </script>
 
-<div class="date-picker-container {containerClass}">
+<!-- Escape and the grid's arrow keys are handled here so they work from the input and the calendar -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+	class="date-picker-container {containerClass}"
+	bind:this={containerElement}
+	onkeydown={onContainerKeydown}
+	onfocusout={onContainerFocusout}
+>
 	<Textbox
 		{label}
 		placeholder="Enter date"
@@ -298,9 +478,15 @@
 		{tooltipText}
 		bind:textboxElement
 		value={readableDate}
+		role="combobox"
+		aria-haspopup="dialog"
+		aria-expanded={showCalendar}
+		aria-controls={showCalendar ? calendarId : undefined}
 		onfocus={() => {
-			showCalendar = true;
+			if (!suppressOpen) openCalendar();
 		}}
+		onclick={openCalendar}
+		onkeydown={onInputKeydown}
 		onkeyup={onDateTextChange}
 		onblur={onDateTextBlur}
 		class={showRequiredRing ? '!border-required' : ''}
@@ -312,8 +498,11 @@
 						variant="secondary-subtle"
 						svg={iconX}
 						size="0.75rem"
+						ariaLabel="Clear date"
 						onclick={(e: MouseEvent) => {
 							clearDate();
+							// The clear button disappears with the date: keep focus on the field
+							focusTrigger();
 							e.stopPropagation();
 						}}
 					/>
@@ -324,41 +513,42 @@
 			{#if showCalendar}
 				<!-- Rendered in the top layer so a scrolling Dialog body cannot clip it -->
 				<div
+					id={calendarId}
 					class="calendar"
+					role="dialog"
+					aria-label="Choose date"
+					bind:this={calendarElement}
 					transition:fade={{ duration: 200 }}
 					use:floating={{ anchor: () => textboxElement, placement: 'bottom-start', offset: 4 }}
 					use:clickOutside={onClickOutside}
 				>
 					<div class="month-buttons">
-						{#if showYearPicker}
-							<ActionIcon
-								svg={iconChevronLeft}
-								size="1.5rem"
-								onclick={() => incrementYearRange(-1)}
-							/>
-							<button type="button" class="month-label clickable" onclick={toggleYearPicker}>
+						<ActionIcon
+							svg={iconChevronLeft}
+							size="1.5rem"
+							ariaLabel={showYearPicker ? 'Previous years' : 'Previous month'}
+							onclick={() => (showYearPicker ? incrementYearRange(-1) : incrementFocusedMonth(-1))}
+						/>
+						<button
+							type="button"
+							id={monthLabelId}
+							class="month-label clickable"
+							aria-expanded={showYearPicker}
+							bind:this={monthLabelElement}
+							onclick={toggleYearPicker}
+						>
+							{#if showYearPicker}
 								{yearRangeStart} - {yearRangeStart + yearRangeSize - 1}
-							</button>
-							<ActionIcon
-								svg={iconChevronRight}
-								size="1.5rem"
-								onclick={() => incrementYearRange(1)}
-							/>
-						{:else}
-							<ActionIcon
-								svg={iconChevronLeft}
-								size="1.5rem"
-								onclick={() => incrementFocusedMonth(-1)}
-							/>
-							<button type="button" class="month-label clickable" onclick={toggleYearPicker}>
+							{:else}
 								{focusedMonth.format('MMMM YYYY')}
-							</button>
-							<ActionIcon
-								svg={iconChevronRight}
-								size="1.5rem"
-								onclick={() => incrementFocusedMonth(1)}
-							/>
-						{/if}
+							{/if}
+						</button>
+						<ActionIcon
+							svg={iconChevronRight}
+							size="1.5rem"
+							ariaLabel={showYearPicker ? 'Next years' : 'Next month'}
+							onclick={() => (showYearPicker ? incrementYearRange(1) : incrementFocusedMonth(1))}
+						/>
 					</div>
 
 					{#if showYearPicker}
@@ -371,6 +561,7 @@
 									class:current-year={todayDate.year() === year}
 									class:disabled={!isYearInRange(year)}
 									disabled={!isYearInRange(year)}
+									aria-pressed={focusedMonth.year() === year}
 									onclick={() => selectYear(year)}
 								>
 									{year}
@@ -378,24 +569,38 @@
 							{/each}
 						</div>
 					{:else}
-						<div class="days-header-bar">
-							{#each days as day}
-								<div class="day-label">
-									{day}
-								</div>
-							{/each}
-						</div>
-						<div class="days-grid">
-							{#each calculateDays(selectedDate, focusedMonth) as day, i (i)}
-								<button
-									type="button"
-									class="day-button {buildDayClasses(day)}"
-									disabled={day.isDisabled}
-									onclick={(e) => handleDateChangeClick(e, day.date, day.isDisabled)}
-								>
-									{day.text}
-								</button>
-							{/each}
+						<div role="grid" aria-labelledby={monthLabelId}>
+							<div class="days-header-bar" role="row">
+								{#each days as day}
+									<div class="day-label" role="columnheader">
+										<span class="sr-only">{day.long}</span>
+										<span class="day-short" aria-hidden="true">{day.short}</span>
+									</div>
+								{/each}
+							</div>
+							<div class="days-grid">
+								{#each weeks as week, w (w)}
+									<div class="days-row" role="row">
+										{#each week as day, i (i)}
+											<div class="day-cell" role="gridcell">
+												<button
+													type="button"
+													class="day-button {buildDayClasses(day)}"
+													disabled={day.isDisabled}
+													tabindex={tabDate && day.date.isSame(tabDate, 'date') ? 0 : -1}
+													data-date={day.date.format('YYYY-MM-DD')}
+													aria-label={day.date.format('dddd D MMMM YYYY')}
+													aria-pressed={day.isSelected}
+													aria-current={day.date.isSame(todayDate, 'date') ? 'date' : undefined}
+													onclick={(e) => handleDateChangeClick(e, day.date, day.isDisabled)}
+												>
+													{day.text}
+												</button>
+											</div>
+										{/each}
+									</div>
+								{/each}
+							</div>
 						</div>
 					{/if}
 				</div>
@@ -514,15 +719,30 @@
 		padding: 0.5rem;
 		font-size: 0.75rem;
 		font-weight: 600;
-		text-transform: uppercase;
 		text-align: center;
 	}
 
+	/* Only the visible abbreviation is upper-cased; the hidden full name is read as written */
+	.day-short {
+		text-transform: uppercase;
+	}
+
 	.days-grid {
+		display: flex;
+		flex-direction: column;
+		gap: 0.125rem;
+		margin-top: 0.5rem;
+	}
+
+	.days-row {
 		display: grid;
 		grid-template-columns: repeat(7, 1fr);
 		gap: 0.125rem;
-		margin-top: 0.5rem;
+	}
+
+	.day-cell {
+		display: flex;
+		justify-content: center;
 	}
 
 	.day-button {
@@ -541,6 +761,13 @@
 	.day-button:hover {
 		background-color: rgba(var(--ui-primary-rgbc), 0.1);
 		color: var(--ui-primary-text-color);
+	}
+
+	.day-button:focus-visible,
+	.year-button:focus-visible,
+	.month-label:focus-visible {
+		outline: 0.125rem solid var(--ui-focus-color);
+		outline-offset: 1px;
 	}
 
 	.today {

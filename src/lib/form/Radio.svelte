@@ -4,7 +4,12 @@
 		name?: string;
 		/** Label text displayed next to the radio */
 		label?: string;
-		/** Custom ID for the input element */
+		/**
+		 * Accessible name for the radio. Use it when there is no visible `label`; when both are
+		 * set it replaces the label text as the name.
+		 */
+		ariaLabel?: string;
+		/** Custom ID for the input element (generated when omitted) */
 		id?: string;
 		/** Additional CSS classes */
 		class?: string;
@@ -18,12 +23,13 @@
 		onchange?: (checked: boolean) => void;
 	}
 
-	const nonce = Math.random().toString(36).substring(2, 15);
+	const uid = $props.id();
 
 	let {
 		name,
 		label,
-		id = `radio-${nonce}`,
+		ariaLabel = undefined,
+		id = `radio-${uid}`,
 		class: classes = '',
 		disabled = false,
 		checked = $bindable(false),
@@ -39,6 +45,7 @@
 			type="radio"
 			class="accent-accent {classes}"
 			{name}
+			aria-label={ariaLabel || undefined}
 			{disabled}
 			{checked}
 			onchange={(e) => {

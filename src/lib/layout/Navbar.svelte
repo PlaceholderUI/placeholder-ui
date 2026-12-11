@@ -36,6 +36,11 @@
 		noLogo?: boolean;
 		/** Custom URL for the logo link */
 		logoHref?: string;
+		/**
+		 * Accessible name for the logo link. Defaults to the Logo's own default (`'Home'`); pass
+		 * your brand name (e.g. `'Acme home'`) to be more specific
+		 */
+		logoLabel?: string;
 		/** Additional CSS classes */
 		class?: string;
 		/** Constrain navbar width to container */
@@ -54,8 +59,29 @@
 		drawerButtonIcon?: string;
 		/** Accessible label for the drawer toggle button (it has no visible text) */
 		drawerButtonLabel?: string;
+		/**
+		 * Accessible label for the drawer toggle button while the drawer is open (`drawerOpen` is
+		 * true)
+		 */
+		drawerButtonCloseLabel?: string;
 		/** Callback when drawer toggle is clicked */
 		onDrawerButtonClick?: () => void;
+		/**
+		 * Whether the drawer the toggle button controls is open. When provided, the button exposes
+		 * it as `aria-expanded` and uses `drawerButtonCloseLabel` while open. Leave undefined if the
+		 * navbar does not know the drawer state (no `aria-expanded` is rendered then)
+		 */
+		drawerOpen?: boolean;
+		/**
+		 * The `id` of the drawer element the toggle button controls, rendered as `aria-controls`.
+		 * It is only rendered while `drawerOpen` is true (or always when `drawerOpen` is not
+		 * provided), so it never points at a drawer that is not in the DOM
+		 */
+		drawerId?: string;
+		/** Accessible name for the navigation landmark that holds `items` */
+		navLabel?: string;
+		/** Accessible name for the navigation landmark that holds `secondaryItems` */
+		secondaryNavLabel?: string;
 	}
 
 	let {
@@ -65,6 +91,7 @@
 		secondaryItems = [],
 		noLogo = false,
 		logoHref = undefined,
+		logoLabel = undefined,
 		class: className = '',
 		inContainer = false,
 		leftSection = undefined,
@@ -75,7 +102,12 @@
 		drawerButtonPosition = 'right',
 		drawerButtonIcon = iconHamburger,
 		drawerButtonLabel = 'Open navigation menu',
-		onDrawerButtonClick = undefined
+		drawerButtonCloseLabel = 'Close navigation menu',
+		onDrawerButtonClick = undefined,
+		drawerOpen = undefined,
+		drawerId = undefined,
+		navLabel = 'Main',
+		secondaryNavLabel = 'Secondary'
 	}: NavbarProps = $props();
 
 	const isPrimary = $derived(variant === 'primary');
@@ -84,13 +116,20 @@
 	const drawerButtonVariant = $derived(
 		isPrimary || (isSite && themeState.isDarkMode) ? 'accent-subtle' : 'secondary-subtle'
 	);
+
+	/** Name and state for the drawer toggle; state attributes only when the drawer state is known */
+	const drawerToggleLabel = $derived(drawerOpen ? drawerButtonCloseLabel : drawerButtonLabel);
+	const drawerToggleAttributes = $derived({
+		'aria-expanded': drawerOpen,
+		'aria-controls': drawerId && drawerOpen !== false ? drawerId : undefined
+	});
 </script>
 
 <header class="pui-navbar {isPrimary ? 'primary' : isSite ? 'site' : ''}">
 	<div class="inner-navbar {className} {inContainer ? 'container' : ''}">
 		{#if isSite && !noLogo}
 			<span class="site-logo">
-				<Logo href={logoHref} />
+				<Logo href={logoHref} label={logoLabel} />
 			</span>
 		{/if}
 		{@render leftSection?.()}
@@ -99,7 +138,8 @@
 				svg={drawerButtonIcon}
 				variant={drawerButtonVariant}
 				size="1.25rem"
-				ariaLabel={drawerButtonLabel}
+				ariaLabel={drawerToggleLabel}
+				{...drawerToggleAttributes}
 				onclick={onDrawerButtonClick}
 				class="drawer-btn drawer-btn-left"
 			/>
@@ -111,11 +151,11 @@
 		{/if}
 
 		{#if items.length > 0}
-			<div class="primary links-container">
+			<nav class="primary links-container" aria-label={navLabel}>
 				{#each items as item}
 					<NavbarItemView {item} />
 				{/each}
-			</div>
+			</nav>
 		{/if}
 
 		{#if middleSection}
@@ -130,11 +170,11 @@
 			svg={iconHamburger}
 		/> -->
 		{#if secondaryItems.length > 0}
-			<div class="secondary links-container">
+			<nav class="secondary links-container" aria-label={secondaryNavLabel}>
 				{#each secondaryItems as item}
 					<NavbarItemView {item} />
 				{/each}
-			</div>
+			</nav>
 		{/if}
 		{#if rightSection}
 			<div class="right">
@@ -147,9 +187,9 @@
 		/>
 		{#if !isSite && !viewportState.isMobile && !noLogo}
 			{#if logoHref}
-				<Logo href={logoHref} fill={isPrimary ? 'white' : undefined} />
+				<Logo href={logoHref} label={logoLabel} fill={isPrimary ? 'white' : undefined} />
 			{:else}
-				<Logo fill={isPrimary ? 'white' : undefined} />
+				<Logo label={logoLabel} fill={isPrimary ? 'white' : undefined} />
 			{/if}
 		{/if}
 		{#if showDrawerButton && drawerButtonPosition === 'right'}
@@ -157,7 +197,8 @@
 				svg={drawerButtonIcon}
 				variant={drawerButtonVariant}
 				size="1.25rem"
-				ariaLabel={drawerButtonLabel}
+				ariaLabel={drawerToggleLabel}
+				{...drawerToggleAttributes}
 				onclick={onDrawerButtonClick}
 				class="drawer-btn drawer-btn-right"
 			/>

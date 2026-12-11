@@ -139,8 +139,13 @@
 
 					<div class="popover-demo">
 						<Popover position="bottom">
-							{#snippet button()}
-								<ActionIcon svg={iconHamburger} variant="secondary-subtle" />
+							{#snippet anchor(props)}
+								<ActionIcon
+									svg={iconHamburger}
+									variant="secondary-subtle"
+									ariaLabel="Item actions"
+									{...props}
+								/>
 							{/snippet}
 							<div class="action-menu">
 								<button class="menu-item">Edit</button>
@@ -180,8 +185,8 @@
 
 				<div class="hover-demo">
 					<Popover trigger="hover" hoverDelay={500} position="bottom" cssWidth="250px">
-						{#snippet button()}
-							<Button variant="secondary">Quick Hover (0.5s)</Button>
+						{#snippet anchor(props)}
+							<Button variant="secondary" {...props}>Quick Hover (0.5s)</Button>
 						{/snippet}
 						<div class="hover-content">
 							<h6>Faster Hover</h6>
@@ -208,8 +213,13 @@
 
 				<div class="hover-demo">
 					<Popover trigger="hover" position="bottom" cssWidth="200px">
-						{#snippet button()}
-							<ActionIcon svg={iconInfoCircle} variant="secondary-subtle" />
+						{#snippet anchor(props)}
+							<ActionIcon
+								svg={iconInfoCircle}
+								variant="secondary-subtle"
+								ariaLabel="Information"
+								{...props}
+							/>
 						{/snippet}
 						<div class="info-tooltip">
 							<h6>Information</h6>
@@ -228,6 +238,10 @@
 					<li>Customizable delay with <code>hoverDelay</code> prop</li>
 					<li>Stays open when hovering over content</li>
 					<li>Closes when mouse leaves trigger and content</li>
+					<li>
+						Keyboard focus on the trigger opens it at once; Tab moves into its content, Escape
+						closes it and ArrowDown reopens it
+					</li>
 					<li>Can contain interactive elements</li>
 				</ul>
 			</div>
@@ -283,8 +297,8 @@
 			<div class="content-examples">
 				<div class="content-demo">
 					<Popover position="bottom" cssWidth="280px">
-						{#snippet button()}
-							<Button variant="primary" svg={iconUser}>User Menu</Button>
+						{#snippet anchor(props)}
+							<Button variant="primary" svg={iconUser} {...props}>User Menu</Button>
 						{/snippet}
 						<div class="user-menu">
 							<div class="user-header">
@@ -311,8 +325,8 @@
 
 				<div class="content-demo">
 					<Popover position="bottom" cssWidth="250px">
-						{#snippet button()}
-							<Button variant="secondary" svg={iconArrowsSort}>Filter</Button>
+						{#snippet anchor(props)}
+							<Button variant="secondary" svg={iconArrowsSort} {...props}>Filter</Button>
 						{/snippet}
 						<div class="filter-content">
 							<h6>Filter Options</h6>
@@ -338,8 +352,13 @@
 
 				<div class="content-demo">
 					<Popover position="bottom" cssWidth="220px">
-						{#snippet button()}
-							<ActionIcon svg={iconFolderShare} variant="tertiary-subtle" />
+						{#snippet anchor(props)}
+							<ActionIcon
+								svg={iconFolderShare}
+								variant="tertiary-subtle"
+								ariaLabel="Share"
+								{...props}
+							/>
 						{/snippet}
 						<div class="share-content">
 							<h6>Share Options</h6>
@@ -568,7 +587,8 @@
 				The <code>anchor</code> snippet receives <code>aria-expanded</code>,
 				<code>aria-controls</code>, <code>aria-haspopup</code>, the click/keyboard handlers and an
 				attachment that registers the element. The popover adds no wrapping button. Focus moves into
-				the content on open; Escape closes it and returns focus to the trigger.
+				the content on open; Escape closes it and returns focus to the trigger. Without
+				<code>ariaLabel</code>, the popover is named by its trigger.
 			</p>
 			<div class="trigger-examples">
 				<Popover bind:show={anchorPopoverOpen} ariaLabel="Filters" cssWidth="16rem">
@@ -673,7 +693,8 @@
 				</li>
 				<li>
 					<strong>Keyboard:</strong> Escape closes and returns focus to the trigger; ArrowDown on the
-					trigger opens it; Tab out of the content closes it
+					trigger opens it; Tab out of the content closes it. Hover popovers also open when the trigger
+					gets keyboard focus
 				</li>
 				<li><strong>Arrow indicators:</strong> Visual arrow pointing to trigger element</li>
 				<li>

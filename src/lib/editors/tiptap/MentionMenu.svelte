@@ -1,10 +1,34 @@
 <script lang="ts">
+	import { announce } from '#lib/util/Announce.js';
 	import { floating } from '#lib/util/Floating.js';
 	import type { MentionMenuState } from './mentions.svelte.js';
 
 	let { menu }: { menu: MentionMenuState } = $props();
 
 	let panel: HTMLDivElement | undefined = $state();
+
+	// Loading and no-match text, shown in the panel when there are no options
+	const statusText = $derived(
+		menu.visible && !menu.items.length ? (menu.loading ? 'Searching…' : menu.emptyText) : ''
+	);
+
+	// Read it through the shared live region: screen readers often skip a live region that is
+	// inserted together with its text, as the panel's would be. Each query flips `loading` on
+	// and off, so wait until the text settles, and don't repeat it while it stays the same.
+	let lastAnnounced = '';
+	$effect(() => {
+		const text = statusText;
+		if (!text) {
+			lastAnnounced = '';
+			return;
+		}
+		if (text === lastAnnounced) return;
+		const timer = setTimeout(() => {
+			lastAnnounced = text;
+			announce(text);
+		}, 250);
+		return () => clearTimeout(timer);
+	});
 
 	// Keep the highlighted row in view while arrowing through a long list. Scrolls the panel
 	// only: scrollIntoView would also scroll the page, away from the editor.
@@ -51,7 +75,7 @@
 				{/each}
 			</ul>
 		{:else}
-			<p class="status" role="status">{menu.loading ? 'Searching…' : menu.emptyText}</p>
+			<p class="status">{statusText}</p>
 		{/if}
 	</div>
 {/if}

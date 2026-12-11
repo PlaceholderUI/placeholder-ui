@@ -26,7 +26,11 @@
 		size?: ButtonSize;
 		/** URL to navigate to (renders as anchor tag) */
 		href?: string;
-		/** Show loading spinner and disable interactions */
+		/**
+		 * Show loading spinner and ignore activation (clicks, Enter/Space, form submit). The button
+		 * stays focusable and is exposed as `aria-disabled` and `aria-busy`, so keyboard focus is
+		 * not lost while the action runs
+		 */
 		loading?: boolean;
 		/** Disable the button */
 		disabled?: boolean;
@@ -85,12 +89,26 @@
 
 	let resolvedAriaLabel = $derived(ariaLabel ?? ariaLabelAttribute ?? undefined);
 
-	let isDisabled = $derived(loading || disabled);
 	let isLink = $derived(!!href);
+
+	// A loading button keeps focus (native `disabled` would drop it to <body>), so it is only
+	// marked disabled for assistive tech and its activation is swallowed here instead
+	let busy = $derived(loading && !disabled);
+
+	function handleClick(event: MouseEvent) {
+		if (loading) {
+			// Also cancels form submission (including implicit submission with Enter)
+			event.preventDefault();
+			event.stopPropagation();
+			return;
+		}
+		onclick?.(event);
+	}
 
 	let elClass = $derived(
 		`pui-button ${buttonClass} ${variant} size-${size}${effectsDisabled ? ' effects-disabled' : ''}`
 	);
+	let buttonElClass = $derived(`${elClass}${busy ? ' is-loading' : ''}`);
 </script>
 
 {#snippet buttonContent()}
@@ -132,10 +150,12 @@
 		{...rest}
 		bind:this={element}
 		{type}
-		class={elClass}
-		disabled={isDisabled}
+		class={buttonElClass}
+		{disabled}
+		aria-disabled={busy ? 'true' : rest['aria-disabled']}
+		aria-busy={busy ? 'true' : rest['aria-busy']}
 		aria-label={resolvedAriaLabel}
-		{onclick}
+		onclick={handleClick}
 	>
 		{@render buttonContent()}
 	</button>
@@ -374,13 +394,13 @@
 		background-color: var(--button-bg-color);
 		border: var(--button-border, 0);
 
-		&:hover:not(:disabled, .effects-disabled) {
+		&:hover:not(:disabled, .is-loading, .effects-disabled) {
 			color: var(--button-hover-text-color, var(--button-text-color));
 			background-color: var(--button-hover-bg-color, var(--button-bg-color));
 			border: var(--button-hover-border, var(--button-border, 0));
 		}
 
-		&:active:not(:disabled, .effects-disabled) {
+		&:active:not(:disabled, .is-loading, .effects-disabled) {
 			color: var(--button-active-text-color, var(--button-text-color));
 			background-color: var(--button-active-bg-color, var(--button-bg-color));
 			border: var(--button-active-border, var(--button-border, 0));
@@ -391,7 +411,9 @@
 			outline-offset: 0.125rem;
 		}
 
-		&:disabled {
+		/* A loading button looks disabled but stays focusable (see `busy`) */
+		&:disabled,
+		&.is-loading {
 			opacity: 50%;
 		}
 	}
@@ -403,7 +425,7 @@
 		}
 
 		.secondary-subtle {
-			--button-active-bg-color: background-color: #333333;
+			--button-active-bg-color: #333333;
 		}
 
 		.secondary-selected {

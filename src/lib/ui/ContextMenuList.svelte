@@ -1,5 +1,90 @@
 <script lang="ts" module>
 	import type { ContextMenuItem } from './ContextMenu.svelte';
+
+	const MODIFIER_SYMBOLS: Record<string, string> = {
+		'⌘': 'Meta',
+		'⌃': 'Control',
+		'⌥': 'Alt',
+		'⇧': 'Shift'
+	};
+
+	const MODIFIERS: Record<string, string> = {
+		cmd: 'Meta',
+		command: 'Meta',
+		meta: 'Meta',
+		win: 'Meta',
+		ctrl: 'Control',
+		control: 'Control',
+		alt: 'Alt',
+		opt: 'Alt',
+		option: 'Alt',
+		shift: 'Shift'
+	};
+
+	const KEYS: Record<string, string> = {
+		del: 'Delete',
+		delete: 'Delete',
+		'⌦': 'Delete',
+		backspace: 'Backspace',
+		'⌫': 'Backspace',
+		esc: 'Escape',
+		escape: 'Escape',
+		'⎋': 'Escape',
+		enter: 'Enter',
+		return: 'Enter',
+		'⏎': 'Enter',
+		'↵': 'Enter',
+		'↩': 'Enter',
+		tab: 'Tab',
+		'⇥': 'Tab',
+		space: 'Space',
+		ins: 'Insert',
+		insert: 'Insert',
+		home: 'Home',
+		end: 'End',
+		pgup: 'PageUp',
+		pageup: 'PageUp',
+		pgdn: 'PageDown',
+		pagedown: 'PageDown',
+		up: 'ArrowUp',
+		'↑': 'ArrowUp',
+		down: 'ArrowDown',
+		'↓': 'ArrowDown',
+		left: 'ArrowLeft',
+		'←': 'ArrowLeft',
+		right: 'ArrowRight',
+		'→': 'ArrowRight'
+	};
+
+	/**
+	 * A shortcut hint (`⌘C`, `Ctrl+Shift+K`, `⌥⌘ArrowUp`, `Del`, `F2`) as an `aria-keyshortcuts`
+	 * value (`Meta+C`). Undefined when it can't be read as one key combination.
+	 */
+	function toKeyShortcut(hint: string | undefined): string | undefined {
+		if (!hint?.trim()) return undefined;
+		const tokens: string[] = [];
+		for (const raw of hint.trim().split(/\s*\+\s*|\s+/)) {
+			let token = raw;
+			// Peel leading modifier symbols: `⌥⌘C` -> Alt, Meta, `C`.
+			while (token.length > 1 && MODIFIER_SYMBOLS[token[0]]) {
+				tokens.push(MODIFIER_SYMBOLS[token[0]]);
+				token = token.slice(1);
+			}
+			if (token) tokens.push(token);
+		}
+		const parts = tokens.map((t) => {
+			const lower = t.toLowerCase();
+			return MODIFIER_SYMBOLS[t] ?? MODIFIERS[lower] ?? t;
+		});
+		const key = parts.pop();
+		if (!key || !parts.every((p) => Object.values(MODIFIERS).includes(p))) return undefined;
+		let name: string | undefined;
+		if (KEYS[key.toLowerCase()] || KEYS[key]) name = KEYS[key.toLowerCase()] ?? KEYS[key];
+		else if (/^f([1-9]|1\d|2[0-4])$/i.test(key)) name = key.toUpperCase();
+		else if ([...key].length === 1 && key !== '+') name = key.toUpperCase();
+		if (!name || Object.values(MODIFIERS).includes(name)) return undefined;
+		return [...new Set(parts), name].join('+');
+	}
 </script>
 
 <script lang="ts">
@@ -26,6 +111,15 @@
 		emptyText?: string;
 		/** ArrowUp on the first item calls this instead of wrapping (moves back to the search field). */
 		onExitTop?: () => void;
+		/** Accessible name of the menu (aria-label). */
+		label?: string;
+		/** Id(s) of the element(s) naming the menu (aria-labelledby): the anchor, or the parent item. */
+		labelledby?: string;
+		/**
+		 * Index of an item to highlight while focus stays elsewhere (the search field, which points
+		 * at it with aria-activedescendant). Item ids are `${id}-item-${index}`.
+		 */
+		activeIndex?: number | null;
 	}
 
 	let {
@@ -37,10 +131,18 @@
 		id,
 		header,
 		emptyText = '',
-		onExitTop
+		onExitTop,
+		label,
+		labelledby,
+		activeIndex = null
 	}: Props = $props();
 
 	const uid = $props.id();
+
+	/** Prefix for item and submenu ids. */
+	let listId = $derived(id || `pui-ctxmenu-${uid}`);
+	const itemId = (i: number) => `${listId}-item-${i}`;
+	const submenuId = (i: number) => `${listId}-item-${i}-menu`;
 
 	let listEl = $state<HTMLUListElement | null>(null);
 	let buttonEls = $state<HTMLButtonElement[]>([]);
@@ -174,13 +276,24 @@
 
 <div class="pui-ctxmenu-list" style={depth === 0 && minWidth ? `min-width: ${minWidth};` : ''}>
 	{@render header?.()}
-	<ul class="pui-ctxmenu-items" role="menu" tabindex="-1" {id} bind:this={listEl} onkeydown={onKey}>
+	<ul
+		class="pui-ctxmenu-items"
+		role="menu"
+		tabindex="-1"
+		{id}
+		aria-label={label}
+		aria-labelledby={labelledby}
+		bind:this={listEl}
+		onkeydown={onKey}
+	>
 		{#each items as item, i (i)}
 			{#if item.separator}
 				<li class="pui-ctxmenu-sep" role="separator"></li>
 			{:else}
 				{@const reasonId =
 					item.disabled && item.disabledReason ? `pui-ctxmenu-${uid}-reason-${i}` : undefined}
+				{@const keyShortcut = toKeyShortcut(item.shortcut)}
+				{@const submenuOpen = !!item.children?.length && hoverIndex === i}
 				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 				<li
 					class="pui-ctxmenu-li"
@@ -195,10 +308,14 @@
 						role="menuitem"
 						class="pui-ctxmenu-item"
 						class:danger={item.danger}
+						class:active={activeIndex === i}
 						tabindex="-1"
+						id={itemId(i)}
 						bind:this={buttonEls[i]}
 						aria-haspopup={item.children?.length ? 'menu' : undefined}
-						aria-expanded={item.children?.length ? hoverIndex === i : undefined}
+						aria-expanded={item.children?.length ? submenuOpen : undefined}
+						aria-controls={submenuOpen ? submenuId(i) : undefined}
+						aria-keyshortcuts={keyShortcut}
 						aria-disabled={item.disabled ? 'true' : undefined}
 						aria-describedby={reasonId}
 						onclick={() => handleClick(item, i)}
@@ -212,7 +329,10 @@
 						</span>
 						<span class="pui-ctxmenu-label">{item.label}</span>
 						{#if item.shortcut}
-							<span class="pui-ctxmenu-shortcut">{item.shortcut}</span>
+							<!-- Exposed as aria-keyshortcuts when it parses, so it isn't read as part of the name -->
+							<span class="pui-ctxmenu-shortcut" aria-hidden={keyShortcut ? 'true' : undefined}>
+								{item.shortcut}
+							</span>
 						{/if}
 						{#if item.children?.length}
 							<span class="pui-ctxmenu-caret"><Icon svg={iconChevronRight} size="0.875rem" /></span>
@@ -222,10 +342,12 @@
 						<span id={reasonId} class="pui-ctxmenu-sr">{item.disabledReason}</span>
 					{/if}
 
-					{#if item.children?.length && hoverIndex === i}
+					{#if submenuOpen}
 						<div class="pui-ctxmenu-submenu" class:flip-left={flipLeft} bind:this={submenuEl}>
 							<Self
-								items={item.children}
+								id={submenuId(i)}
+								labelledby={itemId(i)}
+								items={item.children ?? []}
 								{onSelect}
 								depth={depth + 1}
 								onBack={() => closeSubmenu(i)}
@@ -236,7 +358,9 @@
 			{/if}
 		{:else}
 			{#if emptyText}
-				<li class="pui-ctxmenu-empty" role="none">{emptyText}</li>
+				<!-- Visual only: the host announces it (ContextMenu's status region). Text that isn't
+				     a menu item doesn't belong inside role=menu. -->
+				<li class="pui-ctxmenu-empty" aria-hidden="true">{emptyText}</li>
 			{/if}
 		{/each}
 	</ul>
@@ -297,13 +421,15 @@
 	}
 
 	.pui-ctxmenu-item:hover:not([aria-disabled='true']),
-	.pui-ctxmenu-item:focus-visible {
+	.pui-ctxmenu-item:focus-visible,
+	.pui-ctxmenu-item.active {
 		background: rgba(var(--ui-primary-rgbc), 0.1);
 		outline: none;
 	}
 
 	:global(.dark) .pui-ctxmenu-item:hover:not([aria-disabled='true']),
-	:global(.dark) .pui-ctxmenu-item:focus-visible {
+	:global(.dark) .pui-ctxmenu-item:focus-visible,
+	:global(.dark) .pui-ctxmenu-item.active {
 		background: rgba(var(--ui-primary-rgbc), 0.28);
 	}
 

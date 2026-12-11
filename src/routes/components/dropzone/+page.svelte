@@ -6,6 +6,7 @@
 	import Badge from '#lib/ui/Badge.svelte';
 	import Checkbox from '#lib/form/Checkbox.svelte';
 	import Select from '#lib/form/Select.svelte';
+	import Icon from '#lib/icon/Icon.svelte';
 	import { toast } from '#lib/ui/Toast.svelte.js';
 	import {
 		iconCloudUpload,
@@ -134,6 +135,11 @@
 		addToLog(`Custom upload completed: ${files.map((f) => f.name).join(', ')}`);
 	}
 
+	function handlePhotoUpload(files: File[]) {
+		toast.success(`Photo selected: ${files[0].name}`);
+		addToLog(`Custom content upload: ${files[0].name}`);
+	}
+
 	// Utility functions
 	function formatFileSize(bytes: number): string {
 		if (bytes === 0) return '0 Bytes';
@@ -229,7 +235,12 @@
 							<h6>Uploaded Files ({uploadedFiles.length})</h6>
 							{#each uploadedFiles as file, index}
 								<div class="file-item">
-									<ActionIcon svg={getFileIcon(file.name)} variant="secondary-subtle" />
+									<ActionIcon
+										svg={getFileIcon(file.name)}
+										variant="secondary-subtle"
+										ariaLabel="File"
+										inert
+									/>
 									<div class="file-info">
 										<span class="file-name">{file.name}</span>
 										<span class="file-size">{formatFileSize(file.size)}</span>
@@ -238,11 +249,13 @@
 										<ActionIcon
 											svg={iconDownload}
 											variant="tertiary-subtle"
+											ariaLabel="Download {file.name}"
 											onclick={() => downloadFile(file)}
 										/>
 										<ActionIcon
 											svg={iconTrash}
 											variant="danger-subtle"
+											ariaLabel="Remove {file.name}"
 											onclick={() => removeFile(uploadedFiles, index, 'basic')}
 										/>
 									</div>
@@ -286,6 +299,7 @@
 										<ActionIcon
 											svg={iconTrash}
 											variant="danger-subtle"
+											ariaLabel="Remove {file.name}"
 											onclick={() => removeFile(imageFiles, index, 'image')}
 										/>
 									</div>
@@ -312,7 +326,7 @@
 					<div class="document-list">
 						{#each documentFiles as file, index}
 							<div class="document-item">
-								<ActionIcon svg={iconFile} variant="primary-subtle" />
+								<ActionIcon svg={iconFile} variant="primary-subtle" ariaLabel="Document" inert />
 								<div class="document-info">
 									<span class="document-name">{file.name}</span>
 									<span class="document-details">
@@ -323,6 +337,7 @@
 								<ActionIcon
 									svg={iconTrash}
 									variant="danger-subtle"
+									ariaLabel="Remove {file.name}"
 									onclick={() => removeFile(documentFiles, index, 'document')}
 								/>
 							</div>
@@ -352,9 +367,16 @@
 					label={allowMultiple ? 'Drop up to 5 files here' : undefined}
 				/>
 				{#if showProgress && multipleLoading}
-					<div class="progress-bar">
+					<div
+						class="progress-bar"
+						role="progressbar"
+						aria-label="Upload progress"
+						aria-valuemin={0}
+						aria-valuemax={100}
+						aria-valuenow={Math.round(uploadProgress)}
+					>
 						<div class="progress-fill" style="width: {uploadProgress}%"></div>
-						<span class="progress-text">{Math.round(uploadProgress)}%</span>
+						<span class="progress-text" aria-hidden="true">{Math.round(uploadProgress)}%</span>
 					</div>
 				{/if}
 				{#if multipleFiles.length > 0}
@@ -366,12 +388,18 @@
 						<div class="file-grid">
 							{#each multipleFiles as file, index}
 								<div class="grid-item">
-									<ActionIcon svg={getFileIcon(file.name)} variant="secondary-subtle" />
+									<ActionIcon
+										svg={getFileIcon(file.name)}
+										variant="secondary-subtle"
+										ariaLabel="File"
+										inert
+									/>
 									<span class="grid-name">{file.name}</span>
 									<span class="grid-size">{formatFileSize(file.size)}</span>
 									<ActionIcon
 										svg={iconTrash}
 										variant="danger-subtle"
+										ariaLabel="Remove {file.name}"
 										onclick={() => removeFile(multipleFiles, index, 'multiple')}
 									/>
 								</div>
@@ -404,6 +432,17 @@
 					onReject={handleRejected}
 					accept={acceptedTypes}
 				/>
+			</div>
+
+			<h4 class="custom-content-heading">Custom Content</h4>
+			<div class="custom-demo">
+				<!-- The children's text names the button; pass ariaLabel if they hold no text -->
+				<Dropzone onFileSubmit={handlePhotoUpload} onReject={handleRejected} accept="image/*">
+					<span class="custom-content">
+						<Icon svg={iconPhoto} size="1.5rem" />
+						<span>Add a profile photo</span>
+					</span>
+				</Dropzone>
 			</div>
 		</div>
 	</Paper>
@@ -638,7 +677,8 @@
 		transition: opacity 0.2s;
 	}
 
-	.image-preview:hover .image-overlay {
+	.image-preview:hover .image-overlay,
+	.image-overlay:focus-within {
 		opacity: 1;
 	}
 
@@ -814,6 +854,18 @@
 
 	.custom-demo {
 		margin-top: 1rem;
+	}
+
+	.custom-section h4.custom-content-heading {
+		margin-top: 1.5rem;
+	}
+
+	.custom-content {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5rem;
+		font-weight: 500;
 	}
 
 	.management-stats {

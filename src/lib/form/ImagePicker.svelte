@@ -30,10 +30,19 @@
 		search?: string;
 		/** Placeholder for the search box */
 		searchPlaceholder?: string;
+		/** Accessible name for the search box. Default `'Search images'`. */
+		searchLabel?: string;
 		/** Show the sort menu */
 		sortable?: boolean;
 		/** Current sort order (bindable) */
 		sort?: ImageSort;
+		/** Accessible name for the sort menu. Default `'Sort order'`. */
+		sortLabel?: string;
+		/**
+		 * Accessible name for the image group when there is no visible `label`.
+		 * Ignored when `label` is set. Default `'Images'`.
+		 */
+		ariaLabel?: string;
 		/** Show a loading spinner instead of the grid */
 		loading?: boolean;
 		/** Disable selection */
@@ -52,7 +61,10 @@
 		class?: string;
 		/** Called when the selection changes */
 		onSelect?: (image: ImageAsset | null) => void;
-		/** Called when an image is double-clicked (e.g. to confirm a dialog) */
+		/**
+		 * Called when an image is double-clicked, or Enter is pressed on the selected image
+		 * (e.g. to confirm a dialog)
+		 */
 		onActivate?: (image: ImageAsset) => void;
 		/** Custom caption under each thumbnail; defaults to file name and size/type/date */
 		caption?: Snippet<[ImageAsset]>;
@@ -98,6 +110,7 @@
 	import Loader from '#lib/ui/Loader.svelte';
 	import { Icon, iconPhoto, iconSearch } from '#lib/icon/index.js';
 	import dayjs from '#lib/util/dayjs.js';
+	import { rovingFocus } from '#lib/util/RovingFocus.js';
 
 	let {
 		images,
@@ -112,8 +125,11 @@
 		searchable = true,
 		search = $bindable(''),
 		searchPlaceholder = 'Search by name, alt text or keyword',
+		searchLabel = 'Search images',
 		sortable = true,
 		sort = $bindable('newest'),
+		sortLabel = 'Sort order',
+		ariaLabel = 'Images',
 		loading = false,
 		disabled = false,
 		showDetails = true,
@@ -140,6 +156,20 @@
 		)
 	);
 
+	const uid = $props.id();
+	const errorId = $derived(showError && errorText ? `${uid}-error` : undefined);
+
+	/** Announced politely whenever the number of shown images changes */
+	const statusText = $derived(
+		loading
+			? ''
+			: images.length === 0
+				? emptyText
+				: visibleImages.length === 0
+					? noResultsText
+					: `${visibleImages.length} ${visibleImages.length === 1 ? 'image' : 'images'}`
+	);
+
 	const isSelected = (image: ImageAsset) => !!value && value.href === image.href;
 
 	const formatDate = (date: Date | null) => (date ? dayjs(date).format('D MMM YYYY') : '');
@@ -157,9 +187,20 @@
 		select(image);
 		onActivate?.(image);
 	}
+
+	// Keyboard equivalent of double-click: Enter selects a tile, Enter again activates it
+	function handleTileKeydown(event: KeyboardEvent, image: ImageAsset) {
+		if (event.key !== 'Enter' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+			return;
+		if (!isSelected(image)) return;
+		event.preventDefault();
+		activate(image);
+	}
 </script>
 
 <FormGroup
+	id={uid}
+	labelFor={false}
 	{label}
 	{required}
 	class={groupClass}
@@ -175,6 +216,7 @@
 					<div class="image-picker-search">
 						<Textbox
 							name="image-picker-search"
+							aria-label={searchLabel}
 							placeholder={searchPlaceholder}
 							leftIconSvg={iconSearch}
 							bind:value={search}
@@ -184,36 +226,61 @@
 				{/if}
 				{#if sortable}
 					<div class="image-picker-sort">
-						<Select name="image-picker-sort" options={sortOptions} bind:value={sort} {disabled} />
+						<Select
+							name="image-picker-sort"
+							ariaLabel={sortLabel}
+							options={sortOptions}
+							bind:value={sort}
+							{disabled}
+						/>
 					</div>
 				{/if}
 			</div>
 		{/if}
 
 		<div class="image-picker-body" style:max-height={maxHeight}>
+			<!-- Always present so changes (search results, empty library) are announced. The empty
+			     messages are shown here; otherwise it holds the image count for screen readers. -->
+			<div role="status">
+				{#if !loading && visibleImages.length === 0}
+					<div class="image-picker-message">{statusText}</div>
+				{:else}
+					<span class="sr-only">{statusText}</span>
+				{/if}
+			</div>
 			{#if loading}
 				<div class="image-picker-message">
 					<Loader inline sizeOverride="2rem" />
 				</div>
-			{:else if images.length === 0}
-				<div class="image-picker-message">{emptyText}</div>
-			{:else if visibleImages.length === 0}
-				<div class="image-picker-message">{noResultsText}</div>
-			{:else}
+			{:else if visibleImages.length > 0}
 				<div
 					class="image-picker-grid"
+					role="radiogroup"
+					aria-labelledby={label ? `${uid}-label` : undefined}
+					aria-label={label ? undefined : ariaLabel}
+					aria-required={required || undefined}
+					aria-invalid={showError || undefined}
+					aria-describedby={errorId}
+					aria-disabled={disabled || undefined}
 					style:grid-template-columns="repeat(auto-fill, minmax({tileSize}, 1fr))"
+					use:rovingFocus={{
+						items: '[role="radio"]',
+						orientation: 'both',
+						activateOnFocus: true
+					}}
 				>
 					{#each visibleImages as image (image)}
 						<button
 							type="button"
 							class="image-tile"
 							class:selected={isSelected(image)}
-							aria-pressed={isSelected(image)}
+							role="radio"
+							aria-checked={isSelected(image)}
 							title={image.alt ? `${image.fileName}: ${image.alt}` : image.fileName}
 							{disabled}
 							onclick={() => select(image)}
 							ondblclick={() => activate(image)}
+							onkeydown={(event) => handleTileKeydown(event, image)}
 						>
 							<span class="image-tile-thumb">
 								{#if brokenImages.has(image.href)}
@@ -246,30 +313,35 @@
 			{/if}
 		</div>
 
-		{#if showDetails && value}
-			<div class="image-picker-details" aria-live="polite">
-				<div class="image-picker-details-name">{value.fileName}</div>
-				<dl>
-					<dt>Alt text</dt>
-					<dd class:muted={!value.alt}>{value.alt || 'None'}</dd>
-					{#if value.dimensions}
-						<dt>Size</dt>
-						<dd>{value.dimensionsLabel} px</dd>
-					{/if}
-					{#if value.type}
-						<dt>Type</dt>
-						<dd>{value.typeLabel} <span class="muted">({value.type})</span></dd>
-					{/if}
-					{#if value.date}
-						<dt>Date</dt>
-						<dd>{formatDate(value.date)}</dd>
-					{/if}
-				</dl>
-				{#if value.keywords.length}
-					<div class="image-picker-keywords">
-						{#each value.keywords as keyword (keyword)}
-							<Badge variant="secondary-subtle" size="sm">{keyword}</Badge>
-						{/each}
+		{#if showDetails}
+			<!-- Always rendered so the first selection is announced too -->
+			<div class="image-picker-details-live" class:filled={!!value} aria-live="polite">
+				{#if value}
+					<div class="image-picker-details">
+						<div class="image-picker-details-name">{value.fileName}</div>
+						<dl>
+							<dt>Alt text</dt>
+							<dd class:muted={!value.alt}>{value.alt || 'None'}</dd>
+							{#if value.dimensions}
+								<dt>Size</dt>
+								<dd>{value.dimensionsLabel} px</dd>
+							{/if}
+							{#if value.type}
+								<dt>Type</dt>
+								<dd>{value.typeLabel} <span class="muted">({value.type})</span></dd>
+							{/if}
+							{#if value.date}
+								<dt>Date</dt>
+								<dd>{formatDate(value.date)}</dd>
+							{/if}
+						</dl>
+						{#if value.keywords.length}
+							<div class="image-picker-keywords">
+								{#each value.keywords as keyword (keyword)}
+									<Badge variant="secondary-subtle" size="sm">{keyword}</Badge>
+								{/each}
+							</div>
+						{/if}
 					</div>
 				{/if}
 			</div>
@@ -408,6 +480,15 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	/* Empty, it cancels the flex gap above it so nothing moves until an image is chosen */
+	.image-picker-details-live {
+		margin-top: -0.75rem;
+	}
+
+	.image-picker-details-live.filled {
+		margin-top: 0;
 	}
 
 	.image-picker-details {

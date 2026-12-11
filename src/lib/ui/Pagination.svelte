@@ -13,13 +13,19 @@
 		onPageChange?: (page: number) => void;
 		/** Maximum number of page buttons to display */
 		maxPageButtons?: number;
+		/**
+		 * Accessible name of the pagination navigation landmark. Defaults to "Pagination"; give each
+		 * instance a distinct name when a page has more than one
+		 */
+		ariaLabel?: string;
 	}
 
 	let {
 		selectedPage = $bindable(1),
 		totalPages,
 		onPageChange = (page: number) => {},
-		maxPageButtons = 8
+		maxPageButtons = 8,
+		ariaLabel = undefined
 	}: PaginationProps = $props();
 
 	type Page = { page: number | undefined; isSelected: boolean };
@@ -93,10 +99,11 @@
 	}
 </script>
 
-<div class="pagination-container">
+<nav class="pagination-container" aria-label={ariaLabel ?? 'Pagination'}>
 	<ActionIcon
 		svg={iconChevronLeft}
 		variant="secondary"
+		ariaLabel="Previous page"
 		onclick={() => setPage(selectedPage - 1)}
 		disabled={selectedPage <= 1}
 	/>
@@ -106,22 +113,25 @@
 			<Button
 				variant={page.isSelected ? 'secondary-selected' : 'secondary'}
 				class="paginate-button"
+				ariaLabel="Page {page.page}"
+				aria-current={page.isSelected ? 'page' : undefined}
 				onclick={() => setPage(page.page!)}
 			>
 				{page.page}
 			</Button>
 		{:else}
-			<span class="paginate-button">…</span>
+			<span class="paginate-button" aria-hidden="true">…</span>
 		{/if}
 	{/each}
 
 	<ActionIcon
 		svg={chevronRight}
 		variant="secondary"
+		ariaLabel="Next page"
 		disabled={totalPages === undefined || selectedPage >= totalPages}
 		onclick={() => setPage(selectedPage + 1)}
 	/>
-</div>
+</nav>
 
 <style>
 	.pagination-container {

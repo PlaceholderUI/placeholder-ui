@@ -231,6 +231,26 @@ a:hover {
 	color: var(--ui-link-hover-color);
 }
 
+/* ---- Visually hidden content ----
+   `.sr-only` hides content on screen but keeps it in the accessibility tree, for text that
+   only screen reader users need (an icon button's name, "(current page)").
+   `.sr-only-focusable` does the same until the element (or something inside it) has focus,
+   then shows it with its own styles: use it for skip links. It works alone or together with
+   `.sr-only`. */
+.sr-only:not(.sr-only-focusable),
+.sr-only-focusable:not(:focus):not(:focus-within) {
+	position: absolute !important;
+	width: 1px !important;
+	height: 1px !important;
+	margin: -1px !important;
+	padding: 0 !important;
+	border: 0 !important;
+	overflow: hidden !important;
+	clip: rect(0, 0, 0, 0) !important;
+	clip-path: inset(50%) !important;
+	white-space: nowrap !important;
+}
+
 /* ---- Mentions in rich text ----
    `<span class="editor-mention" data-type="mention" data-id="..">@Name</span>`, inserted by the
    TipTap editors' `mentions`. Global for the same reason as the buttons below. */

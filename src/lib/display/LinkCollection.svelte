@@ -30,6 +30,9 @@
 		noOutsideBorder = false,
 		noSeperator = false
 	}: LinkCollectionProps = $props();
+
+	/** Hidden text appended to links that open in a new tab, so assistive technology announces it */
+	const NEW_TAB_TEXT = ' (opens in new tab)';
 </script>
 
 <div
@@ -48,6 +51,7 @@
 				<Icon svg={link.svg} size="1.125rem" />
 			{/if}
 			{link.text}
+			{#if link.newTab}<span class="sr-only">{NEW_TAB_TEXT}</span>{/if}
 		</Link>
 	{/each}
 	{#each items as item}
@@ -69,6 +73,7 @@
 					<Icon svg={item.rightSvg} size="1.125rem" />
 				{/if}
 			</div>
+			{#if item.newTab}<span class="sr-only">{NEW_TAB_TEXT}</span>{/if}
 		</Link>
 	{/each}
 	{#if footerButtons && footerButtons.length > 0}
@@ -85,6 +90,7 @@
 							<Icon svg={button.svg} size="1.125rem" />
 						{/if}
 						{button.text}
+						{#if button.newTab}<span class="sr-only">{NEW_TAB_TEXT}</span>{/if}
 					</Link>
 				</div>
 			{/each}

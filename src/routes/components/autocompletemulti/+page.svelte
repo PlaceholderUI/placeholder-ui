@@ -47,6 +47,8 @@
 	let basicRaw: ComboBoxItem[] = [];
 	let groupedValues: string[] = [];
 	let asyncValues: string[] = [];
+	let requiredValues: string[] = [];
+	let unlabelledValues: string[] = [];
 
 	// Add-new-value example
 	let tags: ComboBoxItem[] = [
@@ -175,6 +177,38 @@
 				<strong>Selected:</strong>
 				<p>{asyncValues.length ? asyncValues.join(', ') : 'None'}</p>
 				<p class="note">Simulates a 500ms network delay. Try typing "React" or "Java".</p>
+			</div>
+		</div>
+	</Paper>
+
+	<Paper title="Required and Validation">
+		<div class="form-grid">
+			<div class="autocomplete-section">
+				<AutocompleteMulti
+					label="Reviewers"
+					placeholder="Add at least one reviewer..."
+					required
+					allowAdd={false}
+					bind:values={requiredValues}
+					options={technologies}
+					showError={requiredValues.length === 0}
+					errorText="Select at least one reviewer"
+				/>
+				<AutocompleteMulti
+					ariaLabel="Filter by technology"
+					placeholder="No visible label..."
+					bind:values={unlabelledValues}
+					options={technologies}
+				/>
+			</div>
+			<div class="autocomplete-info">
+				<strong>Selected:</strong>
+				<p>Reviewers: {requiredValues.length ? requiredValues.join(', ') : 'None'}</p>
+				<p>Filter: {unlabelledValues.length ? unlabelledValues.join(', ') : 'None'}</p>
+				<p class="note">
+					The error text is linked to the input while it shows. Without a visible label, pass
+					<code>ariaLabel</code> to name the field (it falls back to the placeholder).
+				</p>
 			</div>
 		</div>
 	</Paper>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Paper from '#lib/display/Paper.svelte';
+	import Radio from '#lib/form/Radio.svelte';
 	import RadioGroup from '#lib/form/RadioGroup.svelte';
 	import type { ComboBoxItem } from '#lib/models/ComboBoxItem.js';
 
@@ -64,6 +65,10 @@
 	let taskPriority = 'medium';
 	let paymentMethod = '';
 	let notificationPreference = 'email';
+
+	// Standalone radios without a visible label
+	const plans = ['Starter', 'Team', 'Enterprise'];
+	let selectedPlan = 'Team';
 
 	function handleColorChange(value: string | undefined) {
 		console.log('Color changed:', value);
@@ -239,6 +244,32 @@
 		</div>
 	</Paper>
 
+	<Paper title="Standalone Radio without a label">
+		<div class="form-grid">
+			<div class="plan-list" role="radiogroup" aria-labelledby="plan-heading">
+				<strong id="plan-heading">Plan</strong>
+				{#each plans as plan}
+					<div class="plan-row">
+						<Radio
+							name="standalone-plan"
+							ariaLabel={plan}
+							checked={selectedPlan === plan}
+							onchange={(checked) => checked && (selectedPlan = plan)}
+						/>
+						<span aria-hidden="true">{plan}</span>
+					</div>
+				{/each}
+			</div>
+			<div class="radio-info">
+				<strong>ariaLabel prop:</strong>
+				<p>
+					A <code>Radio</code> rendered without <code>label</code> (e.g. in a table cell) takes its
+					accessible name from <code>ariaLabel</code>. Selected plan: {selectedPlan}
+				</p>
+			</div>
+		</div>
+	</Paper>
+
 	<Paper title="Features">
 		<div class="feature-list">
 			<ul>
@@ -289,6 +320,18 @@
 		display: flex;
 		flex-direction: column;
 		gap: 1.5rem;
+	}
+
+	.plan-list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		color: var(--text-color);
+	}
+
+	.plan-row {
+		display: flex;
+		align-items: center;
 	}
 
 	.radio-info {

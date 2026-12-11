@@ -9,6 +9,12 @@
 
 	let { editor }: Props = $props();
 
+	const uid = $props.id();
+	const headingId = `${uid}-heading`;
+	const titleInputId = `${uid}-title`;
+	const variantLabelId = `${uid}-variant-label`;
+
+	let wrapperElement: HTMLDivElement | undefined = $state();
 	let showDialog = $state(false);
 	let dialogElement: HTMLDivElement | undefined = $state();
 	let titleInputElement: HTMLInputElement | undefined = $state();
@@ -52,28 +58,47 @@
 		showDialog = false;
 		selectedVariant = 'default';
 		alertTitle = 'Alert';
+		// Return focus to the trigger so keyboard users are not dropped on <body>
+		wrapperElement?.querySelector<HTMLButtonElement>('button.toolbar-button')?.focus();
+	};
+
+	const handleDialogKeydown = (event: KeyboardEvent) => {
+		if (event.key !== 'Escape' || event.defaultPrevented) return;
+		event.preventDefault();
+		// Keep an enclosing Dialog/Drawer from closing as well
+		event.stopPropagation();
+		closeDialog();
 	};
 </script>
 
-<div style="position: relative; display: inline-block;">
+<div style="position: relative; display: inline-block;" bind:this={wrapperElement}>
 	<ToolbarButton
 		icon={iconAlertTriangle}
 		title="Alert"
 		active={showDialog}
+		expanded={showDialog}
+		haspopup="dialog"
 		onclick={toggleDialog}
 	/>
 
 	{#if showDialog}
-		<div class="alert-dialog" bind:this={dialogElement}>
+		<div
+			class="alert-dialog"
+			role="dialog"
+			aria-labelledby={headingId}
+			tabindex="-1"
+			bind:this={dialogElement}
+			onkeydown={handleDialogKeydown}
+		>
 			<div class="dialog-header">
-				<h4>Alert</h4>
+				<h4 id={headingId}>Alert</h4>
 			</div>
 
 			<div class="dialog-body">
 				<div class="form-group">
-					<label for="alert-title">Title</label>
+					<label for={titleInputId}>Title</label>
 					<input
-						id="alert-title"
+						id={titleInputId}
 						type="text"
 						bind:this={titleInputElement}
 						bind:value={alertTitle}
@@ -83,17 +108,13 @@
 				</div>
 
 				<div class="form-group">
-					<label for="alert-variants">Variant</label>
-					<div
-						id="alert-variants"
-						class="variant-grid"
-						role="group"
-						aria-label="Alert variant selection"
-					>
+					<span class="group-label" id={variantLabelId}>Variant</span>
+					<div class="variant-grid" role="group" aria-labelledby={variantLabelId}>
 						{#each variants as variant}
 							<button
 								class="variant-button"
 								class:active={selectedVariant === variant.value}
+								aria-pressed={selectedVariant === variant.value}
 								style="border-left: 4px solid {variant.color}"
 								onclick={() => (selectedVariant = variant.value)}
 								type="button"
@@ -159,7 +180,8 @@
 		gap: 0.5rem;
 	}
 
-	.form-group label {
+	.form-group label,
+	.form-group .group-label {
 		font-size: 0.75rem;
 		font-weight: 600;
 		color: var(--text-color);

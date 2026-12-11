@@ -30,6 +30,12 @@
 	// State for resizable columns demo
 	let userWidths = $state<Record<string, number>>({});
 
+	// Linked rows: the row's link goes in the Name cell, so it is announced as "John Doe, link"
+	const linkedColumns: Column<User>[] = basicColumns.map((column) =>
+		column.key === 'name' ? { ...column, rowLink: true } : column
+	);
+	const userLabel = (row: User) => row.name;
+
 	// State for pagination demo
 	let currentPage = $state(1);
 
@@ -273,7 +279,7 @@
 	<Paper title="Checkbox Selection">
 		<p class="description">
 			Click on any row to toggle its selection. The header checkbox selects/deselects all visible
-			rows.
+			rows. <code>rowLabel</code> names each row's checkbox for screen readers ("Select John Doe").
 		</p>
 		<p class="selection-count">
 			<strong>{selectedUsers.length} of {sampleUsers.length} selected</strong>
@@ -284,6 +290,7 @@
 			selectable={true}
 			rowKey="id"
 			bind:selectedRows={selectedUsers}
+			rowLabel={userLabel}
 			searchable={true}
 			striped={true}
 			hover={true}
@@ -345,6 +352,7 @@
 			columns={aclColumns}
 			rows={aclEntries}
 			rowKey="id"
+			rowLabel={(row) => row.name}
 			striped={true}
 			expandedContent={aclDetail}
 			canExpand={(row) => row.type === 'group'}
@@ -409,7 +417,8 @@
 	<Paper title="Clickable Rows">
 		<p class="description">
 			Click on any row to see the row data. The cursor changes to pointer when hovering over rows.
-			Action buttons in the last column do not trigger the row click.
+			Action buttons in the last column do not trigger the row click. Rows are also focusable: Tab
+			to one and press Enter.
 		</p>
 		<Table
 			columns={basicColumns}
@@ -429,11 +438,14 @@
 
 	<Paper title="Linked Rows">
 		<p class="description">
-			Provide <code>rowHref</code> to turn rows into links. A plain click navigates, while middle-click
-			or ctrl/cmd/shift-click opens the row's URL in a new tab.
+			Provide <code>rowHref</code> to turn rows into links. A plain click navigates, while
+			middle-click or ctrl/cmd/shift-click opens the row's URL in a new tab. The cell of the column
+			marked
+			<code>rowLink</code> (here Name; default the first column) holds a real link, so keyboard and screen
+			reader users can Tab to it and press Enter.
 		</p>
 		<Table
-			columns={basicColumns}
+			columns={linkedColumns}
 			rows={sampleUsers.slice(0, 5)}
 			hover={true}
 			rowHref={(row) => `/components/table#user-${row.id}`}
@@ -469,6 +481,7 @@
 			columnGroups={userGroups}
 			rowClass={userRowClass}
 			rowKey="id"
+			rowLabel={userLabel}
 			selectable
 		/>
 	</Paper>

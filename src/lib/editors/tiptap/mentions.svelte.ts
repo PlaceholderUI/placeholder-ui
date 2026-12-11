@@ -71,8 +71,14 @@ export class MentionMenuState {
 	#command: ((attrs: MentionNodeAttrs) => void) | null = null;
 	#query = '';
 
-	#onFocus = () => (this.focused = true);
-	#onBlur = () => (this.focused = false);
+	#onFocus = () => {
+		this.focused = true;
+		this.#syncAria();
+	};
+	#onBlur = () => {
+		this.focused = false;
+		this.#syncAria();
+	};
 
 	/** Suggestion options for the Mention extension, one per configured trigger */
 	suggestions(config: MentionsConfig | undefined): MentionSuggestion[] {
@@ -167,16 +173,22 @@ export class MentionMenuState {
 		return true;
 	}
 
-	/** Combobox attributes on the editable element, so screen readers follow the highlight */
+	/** Combobox attributes on the editable element, so screen readers follow the highlight.
+	 * Set only while the listbox is rendered (open, focused and with items), so `aria-controls`
+	 * and `aria-activedescendant` never point at a missing element; removed again on close. */
 	#syncAria() {
 		const dom = this.#editor?.view.dom;
 		if (!dom) return;
-		if (this.open && this.items.length) {
+		if (this.visible && this.items.length) {
 			dom.setAttribute('aria-autocomplete', 'list');
+			dom.setAttribute('aria-haspopup', 'listbox');
+			dom.setAttribute('aria-expanded', 'true');
 			dom.setAttribute('aria-controls', this.id);
 			dom.setAttribute('aria-activedescendant', `${this.id}-${this.active}`);
 		} else {
 			dom.removeAttribute('aria-autocomplete');
+			dom.removeAttribute('aria-haspopup');
+			dom.removeAttribute('aria-expanded');
 			dom.removeAttribute('aria-controls');
 			dom.removeAttribute('aria-activedescendant');
 		}

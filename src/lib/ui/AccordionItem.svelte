@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
 	import type { Snippet } from 'svelte';
-	import { slide } from 'svelte/transition';
+	import { cubicOut } from 'svelte/easing';
 	import Icon from '#lib/icon/Icon.svelte';
 	import { iconChevronDown } from '#lib/icon/index.js';
 	import { beforeMatch } from '#lib/util/BeforeMatch.js';
@@ -54,8 +54,22 @@
 	const contentId = `${uid}-content`;
 	const headerId = `${uid}-header`;
 
-	// With `renderHidden` the content stays mounted, so the slide transition never runs.
-	// Animate its height on toggle instead.
+	const DURATION = 200;
+
+	// Content height is never measured: `.accordion-content` is a one-row grid and its row is
+	// animated between `0fr` and `1fr`. `1fr` resolves against the live content height on every
+	// frame, so content that is still growing when the animation starts (async data, images,
+	// components that render after mount) is followed smoothly instead of snapping at the end.
+	function expand(_node: Element) {
+		return {
+			duration: DURATION,
+			easing: cubicOut,
+			css: (t: number) => `grid-template-rows: ${t}fr`
+		};
+	}
+
+	// With `renderHidden` the content stays mounted, so the transition never runs.
+	// Animate the same grid row on toggle instead.
 	let contentEl = $state<HTMLDivElement>();
 	let shownOpen: boolean | undefined;
 	let animation: Animation | undefined;
@@ -73,20 +87,16 @@
 
 		// Svelte has already hidden it; keep it visible until it has slid shut
 		if (!isOpen) el.removeAttribute('hidden');
-		const from =
-			animation?.playState === 'running'
-				? el.getBoundingClientRect().height
-				: isOpen
-					? 0
-					: el.scrollHeight;
-		animation?.cancel();
-		animation = el.animate(
-			[{ height: `${from}px` }, { height: `${isOpen ? el.scrollHeight : 0}px` }],
-			{ duration: 200, easing: 'ease-out' }
-		);
-		if (!isOpen) {
-			animation.onfinish = () => el.setAttribute('hidden', 'until-found');
+		if (animation?.playState === 'running') {
+			// Toggled mid-animation: turn around from where it is
+			animation.reverse();
+		} else {
+			animation = el.animate(
+				{ gridTemplateRows: isOpen ? ['0fr', '1fr'] : ['1fr', '0fr'] },
+				{ duration: DURATION, easing: 'ease-out' }
+			);
 		}
+		animation.onfinish = isOpen ? null : () => el.setAttribute('hidden', 'until-found');
 	});
 
 	// Find-in-page has already revealed the content; open the item to match, without animating
@@ -104,7 +114,7 @@
 			class="accordion-trigger"
 			type="button"
 			aria-expanded={open}
-			aria-controls={contentId}
+			aria-controls={keepRendered || open ? contentId : undefined}
 			{disabled}
 			onclick={() => accordion.toggle(value)}
 		>
@@ -127,8 +137,10 @@
 	</h3>
 
 	{#snippet body()}
-		<div class="accordion-body">
-			{@render children?.()}
+		<div class="accordion-clip">
+			<div class="accordion-body">
+				{@render children?.()}
+			</div>
 		</div>
 	{/snippet}
 
@@ -150,7 +162,7 @@
 			class="accordion-content"
 			role="region"
 			aria-labelledby={headerId}
-			transition:slide={{ duration: 200 }}
+			transition:expand
 		>
 			{@render body()}
 		</div>
@@ -227,7 +239,16 @@
 		transform: rotate(180deg);
 	}
 
-	.accordion-content {
+	/* Not while `hidden`: `display: grid` would override the `display: none` that browsers
+	   without `until-found` support use for it */
+	.accordion-content:not([hidden]) {
+		display: grid;
+		grid-template-rows: 1fr;
+	}
+
+	/* The grid item must be able to shrink to 0, so its padding lives on `.accordion-body` */
+	.accordion-clip {
+		min-height: 0;
 		overflow: hidden;
 	}
 

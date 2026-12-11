@@ -15,29 +15,55 @@
 		class?: string;
 		/** Alert content */
 		children: Snippet;
+		/**
+		 * Live-region role, for alerts that appear or change while the page is open.
+		 * `'alert'` interrupts the screen reader (errors, time-sensitive problems); `'status'` is
+		 * announced politely (confirmations, progress). Leave unset for alerts that are part of the
+		 * page from the start. `role="alert"` is announced when the alert is inserted; for
+		 * `'status'`, keep the alert rendered and change its content so the update is announced.
+		 */
+		role?: 'alert' | 'status';
+		/**
+		 * Visually hidden text read before the content, so screen reader users get the severity the
+		 * colour and icon show. Defaults to `'Warning'` for `warning`, `'Error'` for `danger` and
+		 * nothing for `default`. Pass `''` to omit it (e.g. when the title already says it).
+		 */
+		severityLabel?: string;
 	}
 
-	let { title = '', variant = 'default', class: classes = '', children }: AlertProps = $props();
+	let {
+		title = '',
+		variant = 'default',
+		class: classes = '',
+		children,
+		role,
+		severityLabel
+	}: AlertProps = $props();
 
-	let iconSvg: string | undefined = $state(undefined);
+	const iconSvg = $derived(
+		variant === 'warning' ? warningSvg : variant === 'danger' ? dangerSvg : undefined
+	);
 
-	$effect(() => {
-		if (variant === 'warning') iconSvg = warningSvg;
-		else if (variant === 'danger') iconSvg = dangerSvg;
-	});
+	const severityText = $derived(
+		severityLabel ?? (variant === 'warning' ? 'Warning' : variant === 'danger' ? 'Error' : '')
+	);
 </script>
 
 <div
 	class="alert {classes}
 	{variant === 'warning' && 'warning'}
 	{variant === 'danger' && 'danger'}"
+	{role}
 >
 	{#if iconSvg}
 		<div class="icon">
-			<Icon svg={iconSvg} size="1.25rem" />
+			<Icon svg={iconSvg} size="1.25rem" label="" />
 		</div>
 	{/if}
 	<div>
+		{#if severityText}
+			<span class="sr-only">{severityText}: </span>
+		{/if}
 		{#if title}
 			<div class="alert-title">{title}</div>
 		{/if}

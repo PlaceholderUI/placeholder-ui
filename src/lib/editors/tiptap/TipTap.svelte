@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount, onDestroy, untrack } from 'svelte';
+	import { rovingFocus } from '#lib/util/RovingFocus.js';
 	import { useDialogEvents } from '#lib/ui/DialogEvents.svelte.js';
 	import { Editor, type AnyExtension, type FocusPosition } from '@tiptap/core';
 	import type { CodeBlocksOptions } from './extensions/CodeBlockEditor.js';
@@ -67,8 +68,10 @@
 	export interface TipTapProps {
 		/** HTML content value (bindable). Ignored when collaboration is enabled. */
 		value?: string;
-		/** Label text displayed above the editor */
+		/** Label text displayed above the editor (also the editor's accessible name) */
 		label?: string;
+		/** Accessible name for the editor when there is no visible `label` */
+		ariaLabel?: string;
 		/** Mark field as required (shows asterisk) */
 		required?: boolean;
 		/** CSS classes for the FormGroup wrapper */
@@ -124,6 +127,7 @@
 	let {
 		value = $bindable(''),
 		label = '',
+		ariaLabel = undefined,
 		required = false,
 		groupClass = '',
 		tooltipText = undefined,
@@ -144,7 +148,11 @@
 		mentions
 	}: TipTapProps = $props();
 
+	const uid = $props.id();
 	const enabled = $derived(resolveFeatures(features));
+	const toolbarLabel = $derived(
+		label || ariaLabel ? `${label || ariaLabel} formatting` : 'Formatting'
+	);
 	const mentionMenu = new MentionMenuState();
 	const canUploadImages = $derived(Boolean(onImageUpload) && enabled.has('image'));
 	const hasImageButton = $derived(Boolean(onImageUpload || onImagePick) && enabled.has('image'));
@@ -277,9 +285,24 @@
 		}
 	}
 
+	// ARIA on the editable element. ProseMirror merges these with its own attributes and
+	// only touches the keys it set, so the mention menu's combobox attributes are kept.
+	function editorAttributes(): Record<string, string> {
+		const attributes: Record<string, string> = { 'aria-multiline': 'true' };
+		if (label) attributes['aria-labelledby'] = `${uid}-label`;
+		else if (ariaLabel) attributes['aria-label'] = ariaLabel;
+		if (required) attributes['aria-required'] = 'true';
+		if (!editable) attributes['aria-readonly'] = 'true';
+		return attributes;
+	}
+
+	// The ARIA the view last rendered, so the sync effect below only refreshes on a change
+	let appliedAttributes = '';
+
 	function createEditor(extensions: AnyExtension[]) {
 		if (destroyed || !element) return;
 
+		appliedAttributes = JSON.stringify(editorAttributes());
 		const editor = new Editor({
 			element: element,
 			extensions,
@@ -287,6 +310,7 @@
 			editable: editable,
 			autofocus: editable ? autofocus : false,
 			editorProps: {
+				attributes: () => editorAttributes(),
 				transformPastedHTML: stripPastedColors
 			},
 			onTransaction: ({ editor }) => {
@@ -338,6 +362,24 @@
 				console.error('TipTap: failed to load editor extensions', error);
 			});
 		}
+	});
+
+	// Keep the editor's editable state and ARIA in step with the props. This avoids
+	// editor.setOptions/setEditable: they reset the view's props from editorProps and drop
+	// the transformPastedHTML hooks composed from the extensions. The editable plugin and
+	// the attributes function read their values on every view update, so an empty
+	// setProps re-applies both without touching the other props or emitting an update.
+	$effect(() => {
+		const editor = editorState.editor;
+		const shouldEdit = editable;
+		const attributes = JSON.stringify(editorAttributes());
+		if (!editor || editor.isDestroyed) return;
+		untrack(() => {
+			if (editor.options.editable === shouldEdit && attributes === appliedAttributes) return;
+			editor.options.editable = shouldEdit;
+			appliedAttributes = attributes;
+			editor.view.setProps({});
+		});
 	});
 
 	// Content inside a Dialog mounts while it is closed, so the mount-time autofocus
@@ -400,7 +442,15 @@
 	}
 </script>
 
-<FormGroup {label} {required} class={groupClass} {tooltipLocation} {tooltipText}>
+<FormGroup
+	id={uid}
+	labelFor={false}
+	{label}
+	{required}
+	class={groupClass}
+	{tooltipLocation}
+	{tooltipText}
+>
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
 		class="editor-container {className}"
@@ -410,7 +460,12 @@
 		ondrop={handleDrop}
 	>
 		{#if editable && hasToolbar}
-			<div class="toolbar">
+			<div
+				class="toolbar"
+				role="toolbar"
+				aria-label={toolbarLabel}
+				use:rovingFocus={{ items: '.toolbar-button', activeSelector: '' }}
+			>
 				{#if editorState.editor}
 					{@const editor = editorState.editor}
 					{#if enabled.has('history')}

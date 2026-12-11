@@ -37,8 +37,8 @@
 	import Number from '#lib/form/Number.svelte';
 	import Checkbox from '#lib/form/Checkbox.svelte';
 	import type { ComboBoxItem } from '#lib/models/ComboBoxItem.js';
-	import { onMount, untrack } from 'svelte';
-	import { CronParser } from '#lib/util/CronParser.js';
+	import { untrack } from 'svelte';
+	import { CronParser, expandCronField } from '#lib/util/CronParser.js';
 
 	let {
 		label = 'Schedule',
@@ -56,10 +56,15 @@
 		onchange
 	}: CronBuilderProps = $props();
 
+	/** Base id: the outer FormGroup label is `{uid}-label`, its error text `{uid}-error` */
+	const uid = $props.id();
+	const errorId = $derived(showError && errorText ? `${uid}-error` : undefined);
+
 	type FrequencyType = 'minute' | 'hourly' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
 
 	let frequency = $state<FrequencyType>('daily');
-	let isParsingExpression = false;
+	/** The last expression read from or written to `value`, so our own updates aren't re-parsed */
+	let syncedValue: string | undefined;
 
 	// Minute settings
 	let minuteInterval = $state(1);
@@ -151,20 +156,19 @@
 
 		switch (frequency) {
 			case 'minute':
-				expr = `*/${minuteInterval} * * * *`;
+				expr = `${every(minuteInterval)} * * * *`;
 				break;
 
 			case 'hourly':
-				expr = `${hourlyMinute} */${hourlyInterval} * * *`;
+				expr = `${hourlyMinute} ${every(hourlyInterval)} * * *`;
 				break;
 
 			case 'daily':
-				expr = `${dailyMinute} ${dailyHour} */${dailyInterval} * *`;
+				expr = `${dailyMinute} ${dailyHour} ${every(dailyInterval)} * *`;
 				break;
 
 			case 'weekly':
-				const days = weeklyDays.length > 0 ? weeklyDays.sort().join(',') : '*';
-				expr = `${weeklyMinute} ${weeklyHour} * * ${days}`;
+				expr = `${weeklyMinute} ${weeklyHour} * * ${formatDays(weeklyDays)}`;
 				break;
 
 			case 'monthly':
@@ -183,54 +187,103 @@
 		return expr;
 	}
 
+	/** `*` for every unit, else a step such as `*\/15` */
+	function every(interval: number): string {
+		return interval > 1 ? `*/${interval}` : '*';
+	}
+
+	/** Weekdays as a compact list: runs of three or more become ranges, e.g. `1-5` or `0,2-4,6` */
+	function formatDays(days: number[]): string {
+		const sorted = [...new Set(days)].sort((a, b) => a - b);
+		if (sorted.length === 0) return '*';
+		const parts: string[] = [];
+		for (let i = 0; i < sorted.length;) {
+			let j = i;
+			while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j++;
+			if (j - i >= 2) parts.push(`${sorted[i]}-${sorted[j]}`);
+			else parts.push(...sorted.slice(i, j + 1).map(String));
+			i = j + 1;
+		}
+		return parts.join(',');
+	}
+
+	/** A plain number within range (no `*`, lists, ranges or steps), else null */
+	function plain(field: string, min: number, max: number): number | null {
+		if (!/^\d+$/.test(field)) return null;
+		const n = parseInt(field, 10);
+		return n >= min && n <= max ? n : null;
+	}
+
+	/** The interval of `*` (1) or `*\/n`, else null */
+	function interval(field: string, max: number): number | null {
+		if (field === '*') return 1;
+		const match = /^\*\/(\d+)$/.exec(field);
+		const n = match ? parseInt(match[1], 10) : NaN;
+		return n >= 1 && n <= max ? n : null;
+	}
+
 	function parseExpression(expr: string) {
-		if (!expr || isParsingExpression) return;
+		if (!expr) return;
 
 		const parts = expr.trim().split(/\s+/);
 		if (parts.length !== 5) return;
 
 		const [min, hour, dayOfMonth, month, dayOfWeek] = parts;
+		const minute = plain(min, 0, 59);
+		const hr = plain(hour, 0, 23);
+		const anyDay = dayOfMonth === '*' && month === '*' && dayOfWeek === '*';
+		const days =
+			month === '*' && dayOfMonth === '*' && dayOfWeek !== '*'
+				? expandCronField(dayOfWeek, 'dayOfWeek')
+				: null;
 
-		isParsingExpression = true;
-
-		// Try to detect frequency type
-		if (
-			min.startsWith('*/') &&
-			hour === '*' &&
-			dayOfMonth === '*' &&
+		// Pick the preset that reproduces the expression; anything else is Custom
+		if (interval(min, 59) !== null && hour === '*' && anyDay) {
+			frequency = 'minute';
+			minuteInterval = interval(min, 59)!;
+		} else if (minute !== null && interval(hour, 23) !== null && anyDay) {
+			frequency = 'hourly';
+			hourlyMinute = minute;
+			hourlyInterval = interval(hour, 23)!;
+		} else if (
+			minute !== null &&
+			hr !== null &&
+			interval(dayOfMonth, 31) !== null &&
 			month === '*' &&
 			dayOfWeek === '*'
 		) {
-			frequency = 'minute';
-			minuteInterval = parseInt(min.split('/')[1]) || 1;
-		} else if (hour.startsWith('*/') && dayOfMonth === '*' && month === '*' && dayOfWeek === '*') {
-			frequency = 'hourly';
-			hourlyMinute = parseInt(min) || 0;
-			hourlyInterval = parseInt(hour.split('/')[1]) || 1;
-		} else if (dayOfMonth.startsWith('*/') && month === '*' && dayOfWeek === '*') {
 			frequency = 'daily';
-			dailyMinute = parseInt(min) || 0;
-			dailyHour = parseInt(hour) || 0;
-			dailyInterval = parseInt(dayOfMonth.split('/')[1]) || 1;
-		} else if (dayOfMonth === '*' && month === '*' && dayOfWeek !== '*') {
+			dailyMinute = minute;
+			dailyHour = hr;
+			dailyInterval = interval(dayOfMonth, 31)!;
+		} else if (minute !== null && hr !== null && days) {
 			frequency = 'weekly';
-			weeklyMinute = parseInt(min) || 0;
-			weeklyHour = parseInt(hour) || 0;
-			weeklyDays = dayOfWeek
-				.split(',')
-				.map((d) => parseInt(d))
-				.filter((d) => !isNaN(d));
-		} else if (month === '*' && dayOfWeek === '*' && !dayOfMonth.includes('*')) {
+			weeklyMinute = minute;
+			weeklyHour = hr;
+			weeklyDays = days;
+		} else if (
+			minute !== null &&
+			hr !== null &&
+			plain(dayOfMonth, 1, 31) !== null &&
+			month === '*' &&
+			dayOfWeek === '*'
+		) {
 			frequency = 'monthly';
-			monthlyMinute = parseInt(min) || 0;
-			monthlyHour = parseInt(hour) || 0;
-			monthlyDay = parseInt(dayOfMonth) || 1;
-		} else if (dayOfWeek === '*' && !month.includes('*') && !dayOfMonth.includes('*')) {
+			monthlyMinute = minute;
+			monthlyHour = hr;
+			monthlyDay = plain(dayOfMonth, 1, 31)!;
+		} else if (
+			minute !== null &&
+			hr !== null &&
+			plain(dayOfMonth, 1, 31) !== null &&
+			plain(month, 1, 12) !== null &&
+			dayOfWeek === '*'
+		) {
 			frequency = 'yearly';
-			yearlyMinute = parseInt(min) || 0;
-			yearlyHour = parseInt(hour) || 0;
-			yearlyDay = parseInt(dayOfMonth) || 1;
-			yearlyMonth = parseInt(month) || 1;
+			yearlyMinute = minute;
+			yearlyHour = hr;
+			yearlyDay = plain(dayOfMonth, 1, 31)!;
+			yearlyMonth = plain(month, 1, 12)!;
 		} else {
 			frequency = 'custom';
 			customMinute = min;
@@ -239,8 +292,6 @@
 			customMonth = month;
 			customDayOfWeek = dayOfWeek;
 		}
-
-		isParsingExpression = false;
 	}
 
 	function toggleWeekday(day: number) {
@@ -251,11 +302,29 @@
 		}
 	}
 
-	// Parse initial expression on mount
-	onMount(() => {
-		if (value) {
-			parseExpression(value);
-		}
+	// Read the expression on mount and whenever the bound value changes from outside
+	$effect(() => {
+		const current = value;
+		untrack(() => {
+			if (current === syncedValue) return;
+			syncedValue = current;
+			parseExpression(current);
+		});
+	});
+
+	// Switching to Custom starts from the current expression rather than `* * * * *`
+	let lastFrequency: FrequencyType | undefined;
+	$effect(() => {
+		const current = frequency;
+		untrack(() => {
+			if (current === 'custom' && lastFrequency !== undefined && lastFrequency !== 'custom') {
+				const parts = value.trim().split(/\s+/);
+				if (parts.length === 5) {
+					[customMinute, customHour, customDayOfMonth, customMonth, customDayOfWeek] = parts;
+				}
+			}
+			lastFrequency = current;
+		});
 	});
 
 	// Generate expression when settings change
@@ -285,11 +354,11 @@
 		customDayOfWeek;
 
 		untrack(() => {
-			if (!isParsingExpression) {
-				const expr = generateExpression();
-				value = expr;
-				onchange?.(expr);
-			}
+			const expr = generateExpression();
+			syncedValue = expr;
+			if (expr === value) return;
+			value = expr;
+			onchange?.(expr);
 		});
 	});
 
@@ -307,9 +376,13 @@
 				return `Every ${dayText} at ${dailyHour.toString().padStart(2, '0')}:${dailyMinute.toString().padStart(2, '0')}`;
 
 			case 'weekly':
-				const dayNames = weeklyDays
-					.map((d) => weekDays.find((wd) => wd.value === d)?.label)
-					.join(', ');
+				const dayNames =
+					weeklyDays.length > 0
+						? [...weeklyDays]
+								.sort((a, b) => a - b)
+								.map((d) => weekDays.find((wd) => wd.value === d)?.label)
+								.join(', ')
+						: 'day';
 				return `Every ${dayNames} at ${weeklyHour.toString().padStart(2, '0')}:${weeklyMinute.toString().padStart(2, '0')}`;
 
 			case 'monthly':
@@ -328,7 +401,10 @@
 	}
 </script>
 
+<!-- Composite widget: the label names the group, not a single control -->
 <FormGroup
+	id={uid}
+	labelFor={false}
 	{label}
 	{required}
 	{showError}
@@ -338,7 +414,13 @@
 	{tooltipLocation}
 	class={containerClass}
 >
-	<div class="cron-builder {classes}" class:disabled>
+	<div
+		class="cron-builder {classes}"
+		class:disabled
+		role="group"
+		aria-labelledby={label ? `${uid}-label` : undefined}
+		aria-describedby={errorId}
+	>
 		<div class="cron-frequency">
 			<Select label="Frequency" bind:value={frequency} options={frequencyOptions} {disabled} />
 		</div>
@@ -361,13 +443,15 @@
 				<Number label="Minute" bind:value={dailyMinute} min={0} max={59} {disabled} />
 			{:else if frequency === 'weekly'}
 				<div class="weekday-selector">
-					<span class="weekday-label">Days of Week</span>
-					<div class="weekday-buttons">
+					<span class="weekday-label" id="{uid}-days-label">Days of Week</span>
+					<div class="weekday-buttons" role="group" aria-labelledby="{uid}-days-label">
 						{#each weekDays as day}
 							<button
 								type="button"
 								class="weekday-btn"
 								class:selected={weeklyDays.includes(day.value)}
+								aria-pressed={weeklyDays.includes(day.value)}
+								aria-label={day.label}
 								onclick={() => toggleWeekday(day.value)}
 								{disabled}
 							>
@@ -389,8 +473,9 @@
 				<Number label="Minute" bind:value={yearlyMinute} min={0} max={59} {disabled} />
 			{:else if frequency === 'custom'}
 				<div class="custom-inputs">
-					<FormGroup label="Minute">
+					<FormGroup label="Minute" id="{uid}-minute">
 						<input
+							id="{uid}-minute"
 							type="text"
 							bind:value={customMinute}
 							{disabled}
@@ -398,8 +483,9 @@
 							placeholder="0-59, *, */5"
 						/>
 					</FormGroup>
-					<FormGroup label="Hour">
+					<FormGroup label="Hour" id="{uid}-hour">
 						<input
+							id="{uid}-hour"
 							type="text"
 							bind:value={customHour}
 							{disabled}
@@ -407,8 +493,9 @@
 							placeholder="0-23, *, */2"
 						/>
 					</FormGroup>
-					<FormGroup label="Day of Month">
+					<FormGroup label="Day of Month" id="{uid}-day-of-month">
 						<input
+							id="{uid}-day-of-month"
 							type="text"
 							bind:value={customDayOfMonth}
 							{disabled}
@@ -416,8 +503,9 @@
 							placeholder="1-31, *, */5"
 						/>
 					</FormGroup>
-					<FormGroup label="Month">
+					<FormGroup label="Month" id="{uid}-month">
 						<input
+							id="{uid}-month"
 							type="text"
 							bind:value={customMonth}
 							{disabled}
@@ -425,8 +513,9 @@
 							placeholder="1-12, *, JAN-DEC"
 						/>
 					</FormGroup>
-					<FormGroup label="Day of Week">
+					<FormGroup label="Day of Week" id="{uid}-day-of-week">
 						<input
+							id="{uid}-day-of-week"
 							type="text"
 							bind:value={customDayOfWeek}
 							{disabled}
@@ -445,7 +534,8 @@
 			</div>
 			<div class="cron-readable">
 				<span class="cron-label">Description</span>
-				<div class="readable-text">{getHumanReadable()}</div>
+				<!-- Announce the schedule as settings change -->
+				<div class="readable-text" aria-live="polite">{getHumanReadable()}</div>
 			</div>
 			<div class="cron-next-run">
 				<span class="cron-label">Next Run</span>
@@ -518,6 +608,11 @@
 		border-color: var(--ui-primary);
 	}
 
+	.weekday-btn:focus-visible {
+		outline: 2px solid var(--ui-focus-color);
+		outline-offset: 2px;
+	}
+
 	.weekday-btn:disabled {
 		cursor: not-allowed;
 	}
@@ -542,6 +637,11 @@
 	.form-control:focus {
 		outline: none;
 		border-color: var(--ui-primary);
+	}
+
+	.form-control:focus-visible {
+		outline: 2px solid var(--ui-focus-color);
+		outline-offset: 1px;
 	}
 
 	.form-control:disabled {

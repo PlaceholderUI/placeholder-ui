@@ -107,7 +107,9 @@ JSON.stringify(uploaded); // date serialised as ISO string`;
 		<p class="description">
 			<code>ImagePickerDialog</code> wraps the picker with Choose and Cancel buttons. Call
 			<code>pick()</code> through <code>bind:this</code>: it opens the dialog and resolves with the
-			chosen image, or <code>null</code> when dismissed. Double-clicking an image chooses it.
+			chosen image, or <code>null</code> when dismissed. Double-clicking an image, or pressing Enter on
+			the selected one, chooses it. The images form a radio group: Tab reaches it once and the arrow keys
+			move the selection.
 		</p>
 		<div class="row">
 			<Button onclick={openPicker}>Choose an image…</Button>

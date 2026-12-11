@@ -4,7 +4,10 @@
 	export interface SidenavItemAction {
 		/** SVG icon to display in the action button */
 		iconSvg: string;
-		/** Accessible label, also shown as a tooltip on hover */
+		/**
+		 * Accessible label, also shown as a tooltip on hover. Strongly recommended: without it the
+		 * icon-only button falls back to a generic name ("Action 1 for <item label>")
+		 */
 		label?: string;
 		/** Visual style variant for the action button */
 		variant?: ButtonVariant;
@@ -76,6 +79,10 @@
 		mobileTitle?: string;
 		/** Position of the mobile drawer */
 		mobileDrawerPosition?: 'left' | 'right';
+		/** Accessible name of the main navigation landmark (`sections`) */
+		navLabel?: string;
+		/** Accessible name of the bottom navigation landmark (`bottomSections`) */
+		bottomNavLabel?: string;
 	}
 
 	let {
@@ -96,10 +103,23 @@
 		mobileBreakpoint = 768,
 		mobileOpen = $bindable(false),
 		mobileTitle = '',
-		mobileDrawerPosition = 'left'
+		mobileDrawerPosition = 'left',
+		navLabel = 'Main',
+		bottomNavLabel = 'Secondary'
 	}: SidenavProps = $props();
 
+	// Name for the mobile drawer when neither a title nor a header snippet names it
+	const mobileDrawerLabel = $derived(mobileTitle || (header ? undefined : 'Navigation'));
+
+	// Prefix for the sub-list ids that the expand buttons reference with aria-controls
+	const uid = $props.id();
+
 	let searchQuery = $state('');
+	let searchInput = $state<HTMLElement>();
+	/** The placeholder disappears once the user types, so the field also needs a real name */
+	let searchLabel = $derived(
+		searchPlaceholder.replace(/\s*(\.\.\.|…)\s*$/, '').trim() || 'Filter navigation'
+	);
 
 	// Track if we're in mobile mode using viewportState
 	const isMobile = $derived(responsive && viewportState.isBelow(mobileBreakpoint));
@@ -161,6 +181,8 @@
 
 	function clearSearch() {
 		searchQuery = '';
+		// The clear button disappears with the query, so return focus to the field
+		searchInput?.focus();
 	}
 
 	let expandedSections: Set<string> = $state(new Set());
@@ -214,17 +236,38 @@
 		e.stopPropagation();
 		action.onclick?.(item, e);
 	}
+
+	/** Accessible name for an action button; a generic one when the action has no label */
+	function actionLabel(action: SidenavItemAction, item: SidenavItem, index: number): string {
+		return action.label || `Action ${index + 1} for ${item.label}`;
+	}
+
+	// An unlabelled icon-only action button has only the generic fallback name
+	let warnedUnlabelledAction = false;
+	$effect(() => {
+		if (!import.meta.env.DEV || warnedUnlabelledAction) return;
+		const all = [...sections, ...bottomSections].flatMap((section) =>
+			section.items.flatMap((item) => [item, ...(item.items ?? [])])
+		);
+		const item = all.find((i) => i.actions?.some((action) => !action.label));
+		if (!item) return;
+		warnedUnlabelledAction = true;
+		console.warn(
+			`Sidenav: an action on item "${item.label}" has no \`label\`, so its icon-only button gets a generic accessible name. Give every action a label.`
+		);
+	});
 </script>
 
 {#snippet itemActions(item: SidenavItem)}
 	{#if item.actions && item.actions.length > 0 && !collapsed}
 		<span class="nav-actions" class:always={actionsVisible === 'always'}>
-			{#each item.actions as action}
+			{#each item.actions as action, index}
 				<ActionIcon
 					svg={action.iconSvg}
 					size="0.875rem"
 					variant={action.variant ?? 'secondary-subtle'}
 					tooltip={action.label}
+					ariaLabel={action.label ? undefined : actionLabel(action, item, index)}
 					onclick={(e) => handleActionClick(action, item, e)}
 				/>
 			{/each}
@@ -232,19 +275,26 @@
 	{/if}
 {/snippet}
 
-{#snippet sectionList(sects: SidenavSection[])}
-	{#each sects as section}
+{#snippet sectionList(sects: SidenavSection[], listKey: string)}
+	{#each sects as section, sectionIndex}
 		{#if section.title && !collapsed}
 			<div class="section-title">{section.title}</div>
 		{/if}
-		<ul class="nav-list">
-			{#each section.items as item}
+		<!-- Named with aria-label rather than aria-labelledby: the title is uppercased with CSS, which
+			 Chrome copies into a referenced name, and the list keeps its name when the title is hidden -->
+		<ul class="nav-list" aria-label={section.title || undefined}>
+			{#each section.items as item, itemIndex}
+				{@const hasChildren = !!item.items && item.items.length > 0}
+				{@const subListId = `${uid}-${listKey}-${sectionIndex}-${itemIndex}-items`}
+				{@const subListShown = hasChildren && isExpanded(item.label) && !collapsed}
 				<li class="nav-item">
 					<div class="nav-item-row" class:active={item.active}>
-						{#if item.href && !(item.items && item.items.length > 0)}
+						{#if item.href && !hasChildren}
 							<Link
 								href={item.href}
 								class="nav-link {item.active ? 'active' : ''}"
+								ariaCurrent={item.active ? 'page' : undefined}
+								ariaLabel={collapsed ? item.label : undefined}
 								onclick={() => handleNavItemClick(item)}
 							>
 								{#if item.iconSvg}
@@ -259,8 +309,11 @@
 								type="button"
 								class="nav-link"
 								class:active={item.active}
-								class:has-children={item.items && item.items.length > 0}
+								class:has-children={hasChildren}
 								title={collapsed ? item.label : undefined}
+								aria-current={item.active ? 'true' : undefined}
+								aria-expanded={hasChildren && !collapsed ? isExpanded(item.label) : undefined}
+								aria-controls={subListShown ? subListId : undefined}
 								onclick={(e) => handleItemClick(item, e)}
 							>
 								{#if item.iconSvg}
@@ -268,7 +321,7 @@
 								{/if}
 								{#if !collapsed}
 									<span class="nav-label">{item.label}</span>
-									{#if item.items && item.items.length > 0}
+									{#if hasChildren}
 										<Icon
 											svg={iconChevronRight}
 											size="0.75em"
@@ -280,8 +333,8 @@
 						{/if}
 						{@render itemActions(item)}
 					</div>
-					{#if item.items && item.items.length > 0 && isExpanded(item.label) && !collapsed}
-						<ul class="sub-nav-list" transition:slide={{ duration: 200 }}>
+					{#if subListShown && item.items}
+						<ul class="sub-nav-list" id={subListId} transition:slide={{ duration: 200 }}>
 							{#each item.items as subItem}
 								<li class="sub-nav-item">
 									<div class="nav-item-row" class:active={subItem.active}>
@@ -289,6 +342,7 @@
 											<Link
 												href={subItem.href}
 												class="sub-nav-link {subItem.active ? 'active' : ''}"
+												ariaCurrent={subItem.active ? 'page' : undefined}
 												onclick={() => handleNavItemClick(subItem)}
 											>
 												{#if subItem.iconSvg}
@@ -301,6 +355,7 @@
 												type="button"
 												class="sub-nav-link"
 												class:active={subItem.active}
+												aria-current={subItem.active ? 'true' : undefined}
 												onclick={() => handleNavItemClick(subItem)}
 											>
 												{#if subItem.iconSvg}
@@ -338,6 +393,8 @@
 			<div class="sidenav-search">
 				<Textbox
 					placeholder={searchPlaceholder}
+					aria-label={searchLabel}
+					bind:textboxElement={searchInput}
 					leftIconSvg={iconSearch}
 					bind:value={searchQuery}
 					containerClass="search-textbox"
@@ -348,6 +405,7 @@
 								svg={iconX}
 								size="0.75rem"
 								variant="secondary-subtle"
+								ariaLabel="Clear search"
 								onclick={clearSearch}
 								class="search-clear-btn"
 							/>
@@ -357,13 +415,13 @@
 			</div>
 		{/if}
 
-		<nav class="sidenav-content">
-			{@render sectionList(filteredSections)}
+		<nav class="sidenav-content" aria-label={navLabel}>
+			{@render sectionList(filteredSections, 'main')}
 		</nav>
 
 		{#if filteredBottomSections.length > 0}
-			<nav class="sidenav-bottom">
-				{@render sectionList(filteredBottomSections)}
+			<nav class="sidenav-bottom" aria-label={bottomNavLabel}>
+				{@render sectionList(filteredBottomSections, 'bottom')}
 			</nav>
 		{/if}
 
@@ -380,6 +438,7 @@
 	<Drawer
 		bind:open={mobileOpen}
 		title={mobileTitle}
+		ariaLabel={mobileDrawerLabel}
 		position={mobileDrawerPosition}
 		{sections}
 		{bottomSections}

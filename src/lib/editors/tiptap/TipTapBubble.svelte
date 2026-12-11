@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount, onDestroy, untrack } from 'svelte';
 	import { useDialogEvents } from '#lib/ui/DialogEvents.svelte.js';
 	import { Editor, type AnyExtension, type FocusPosition } from '@tiptap/core';
 	import type { CodeBlocksOptions } from './extensions/CodeBlockEditor.js';
@@ -19,6 +19,7 @@
 		type TipTapFeature
 	} from './features.js';
 	import FormGroup from '#lib/form/FormGroup.svelte';
+	import { rovingFocus } from '#lib/util/RovingFocus.js';
 	import LinkActionMenu from './LinkActionMenu.svelte';
 	import BoldButton from './toolbar/BoldButton.svelte';
 	import ItalicButton from './toolbar/ItalicButton.svelte';
@@ -38,6 +39,9 @@
 		value?: string;
 		/** Label text displayed above the editor */
 		label?: string;
+		/** Accessible name for the editor. Overrides `label` for screen readers; without either
+		 * the editor is announced as "Rich text editor". */
+		ariaLabel?: string;
 		/** Mark field as required (shows asterisk) */
 		required?: boolean;
 		/** CSS classes for the FormGroup wrapper */
@@ -85,6 +89,7 @@
 	let {
 		value = $bindable(''),
 		label = '',
+		ariaLabel = undefined,
 		required = false,
 		groupClass = '',
 		tooltipText = undefined,
@@ -103,6 +108,7 @@
 		mentions
 	}: TipTapBubbleProps = $props();
 
+	const uid = $props.id();
 	const enabled = $derived(resolveFeatures(features));
 	const mentionMenu = new MentionMenuState();
 	const canUploadImages = $derived(Boolean(onImageUpload) && enabled.has('image'));
@@ -239,6 +245,64 @@
 		}
 	}
 
+	// Name, role and state of the editable element. Only these keys are managed here, so
+	// attributes set elsewhere (the mention combobox's aria-activedescendant) are kept.
+	const editorAttributes = $derived.by(() => {
+		const attributes: Record<string, string> = { role: 'textbox', 'aria-multiline': 'true' };
+		if (ariaLabel) attributes['aria-label'] = ariaLabel;
+		else if (label) attributes['aria-labelledby'] = `${uid}-label`;
+		else attributes['aria-label'] = 'Rich text editor';
+		if (required) attributes['aria-required'] = 'true';
+		if (!editable) attributes['aria-readonly'] = 'true';
+		return attributes;
+	});
+
+	// ProseMirror reads the attributes on every update; ask it to re-read them when they change
+	$effect(() => {
+		void editorAttributes;
+		untrack(() => {
+			const editor = editorState.editor;
+			if (editor && !editor.isDestroyed) editor.view.setProps({});
+		});
+	});
+
+	function isMenuShown(menu: HTMLElement | undefined): menu is HTMLElement {
+		return Boolean(menu?.isConnected && menu.style.visibility === 'visible');
+	}
+
+	// Alt+F10 moves focus from the editor into the bubble menu that is showing, keeping the
+	// selection the menu acts on
+	function focusBubbleMenu(): boolean {
+		for (const menu of [bubbleMenuElement, linkBubbleMenuElement]) {
+			if (!isMenuShown(menu)) continue;
+			const target =
+				menu.querySelector<HTMLElement>('[tabindex="0"]:not(:disabled)') ??
+				menu.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled)');
+			if (target) {
+				target.focus();
+				return true;
+			}
+		}
+		return false;
+	}
+
+	function handleEditorKeyDown(event: KeyboardEvent): boolean {
+		if (event.key !== 'F10' || !event.altKey || event.ctrlKey || event.metaKey) return false;
+		if (!focusBubbleMenu()) return false;
+		event.preventDefault();
+		return true;
+	}
+
+	// Escape in a bubble menu goes back to the editor; view.focus() keeps the selection
+	function handleMenuKeydown(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || event.defaultPrevented) return;
+		const editor = editorState.editor;
+		if (!editor || editor.isDestroyed) return;
+		event.preventDefault();
+		event.stopPropagation();
+		editor.view.focus();
+	}
+
 	function createEditor(extensions: AnyExtension[]) {
 		if (destroyed || !element) return;
 
@@ -249,6 +313,8 @@
 			editable: editable,
 			autofocus: editable ? autofocus : false,
 			editorProps: {
+				attributes: () => editorAttributes,
+				handleKeyDown: (_view, event) => handleEditorKeyDown(event),
 				transformPastedHTML: stripPastedColors
 			},
 			onTransaction: ({ editor }) => {
@@ -263,6 +329,11 @@
 			}
 		});
 		editorState.editor = editor;
+
+		// The bubble menu plugin makes each menu a Tab stop (tabindex 0) so a click on its
+		// padding keeps it open; -1 keeps that without adding a Tab stop around the toolbar
+		if (bubbleMenuElement) bubbleMenuElement.tabIndex = -1;
+		if (linkBubbleMenuElement) linkBubbleMenuElement.tabIndex = -1;
 
 		element.addEventListener('click', handleEditorClick, true);
 		element.addEventListener('paste', handlePaste as unknown as EventListener);
@@ -371,7 +442,17 @@
 	}
 </script>
 
-<FormGroup {label} {required} class={groupClass} {tooltipLocation} {tooltipText}>
+<!-- A contenteditable can't be the target of <label for>, so the editor names itself with
+	aria-labelledby pointing at the label -->
+<FormGroup
+	id={uid}
+	labelFor={false}
+	{label}
+	{required}
+	class={groupClass}
+	{tooltipLocation}
+	{tooltipText}
+>
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
 		class="editor-container bubble-editor {className}"
@@ -381,9 +462,16 @@
 		ondrop={handleDrop}
 	>
 		{#if editable && hasMenuButtons}
+			<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 			<div
 				bind:this={bubbleMenuElement}
 				class="bubble-menu"
+				role="toolbar"
+				aria-label="Formatting"
+				aria-keyshortcuts="Alt+F10"
+				tabindex="-1"
+				use:rovingFocus={{ items: '.toolbar-button', activeSelector: '' }}
+				onkeydown={handleMenuKeydown}
 				style="visibility: hidden; opacity: 0; position: absolute;"
 			>
 				{#if editorState.editor}
@@ -433,9 +521,12 @@
 		{/if}
 
 		{#if enabled.has('link')}
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
 				bind:this={linkBubbleMenuElement}
 				class="link-bubble-menu"
+				tabindex="-1"
+				onkeydown={handleMenuKeydown}
 				style="visibility: hidden; opacity: 0; position: absolute;"
 			>
 				{#if editorState.editor}

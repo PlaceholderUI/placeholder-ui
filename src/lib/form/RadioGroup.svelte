@@ -4,8 +4,13 @@
 	import Radio from '#lib/form/Radio.svelte';
 
 	export interface RadioGroupProps {
-		/** HTML name attribute for the radio group (falls back to label, then auto-generated) */
+		/** HTML name attribute for the radio inputs (auto-generated and unique per group when omitted) */
 		name?: string;
+		/**
+		 * Base id of the group. Generated when omitted. The radiogroup element gets this id, the
+		 * label `{id}-label`, the error text `{id}-error` and each option `{id}-{index}`.
+		 */
+		id?: string;
 		/** Label text displayed above the radio group */
 		label: string;
 		/** Available radio options */
@@ -36,6 +41,7 @@
 
 	let {
 		name,
+		id = undefined,
 		label,
 		options,
 		required = false,
@@ -51,8 +57,13 @@
 		onchange = undefined
 	}: RadioGroupProps = $props();
 
-	const autoName = `radio-${crypto.randomUUID()}`;
-	const resolvedName = $derived((name || label || autoName).replace(/[^a-zA-Z0-9_\-:.]/g, '_'));
+	const uid = $props.id();
+	const groupId = $derived(id || uid);
+	// Never derived from the label: two groups with the same label would otherwise share a
+	// native radio group (arrow keys crossing groups, checking one unchecking the other)
+	const resolvedName = $derived(name || `radio-${groupId}`);
+	const errorId = $derived(`${groupId}-error`);
+	const hasError = $derived(showError && !!errorText);
 
 	function handleChange(option: ComboBoxItem) {
 		if (option.value === value || option.disabled) return;
@@ -65,8 +76,14 @@
 </script>
 
 <div class="radio-container {containerClass}">
-	<FormGroup {label} class={classes} {required} {tooltipLocation}>
+	<FormGroup {label} id={groupId} labelFor={false} class={classes} {required} {tooltipLocation}>
 		<div
+			id={groupId}
+			role="radiogroup"
+			aria-labelledby={label ? `${groupId}-label` : undefined}
+			aria-required={required ? 'true' : undefined}
+			aria-invalid={showError ? 'true' : undefined}
+			aria-describedby={hasError ? errorId : undefined}
 			class="
         radio-options
 		{vertical ? 'radio-vertical' : ''}
@@ -76,7 +93,7 @@
 		>
 			{#each options as option, i}
 				<Radio
-					id={resolvedName + i}
+					id={`${groupId}-${i}`}
 					name={resolvedName}
 					label={option.label}
 					disabled={disabled || option.disabled}
@@ -86,8 +103,8 @@
 				/>
 			{/each}
 		</div>
-		{#if showError && errorText}
-			<div class="error-text">{errorText}</div>
+		{#if hasError}
+			<div class="error-text" id={errorId}>{errorText}</div>
 		{/if}
 	</FormGroup>
 </div>

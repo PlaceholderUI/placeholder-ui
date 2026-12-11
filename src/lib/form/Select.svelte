@@ -21,6 +21,9 @@
 	import { onMount, tick, type Snippet } from 'svelte';
 
 	const autoName = `select-${crypto.randomUUID()}`;
+	/** Id for the FormGroup (its label is `{uid}-label`) and the listbox (`{uid}-listbox`) */
+	const uid = $props.id();
+	const listboxId = `${uid}-listbox`;
 
 	export interface SelectProps {
 		/** HTML name attribute for the select (falls back to label, then auto-generated) */
@@ -86,6 +89,9 @@
 		/** Custom content for each option row (e.g. a preview or extra fields). Receives the
 		 * option and its state. Rendered inside the option button, so no interactive content. */
 		item?: ComboBoxItemSnippet;
+		/** Accessible name for the field when there is no visible `label` (e.g. "Sort by").
+		 * Ignored when `label` is set, so the visible label stays the name. */
+		ariaLabel?: string;
 	}
 
 	let {
@@ -118,8 +124,15 @@
 		autocomplete,
 		filter = undefined,
 		searchFields = undefined,
-		item = undefined
+		item = undefined,
+		ariaLabel = undefined
 	}: SelectProps = $props();
+
+	/** Element naming the field: the FormGroup label, else the hidden `ariaLabel` text */
+	let nameId = $derived(label ? `${uid}-label` : ariaLabel ? `${uid}-name` : undefined);
+	/** The trigger button is named by its label and its current value (or placeholder) */
+	let buttonLabelledby = $derived([nameId, `${uid}-value`].filter(Boolean).join(' '));
+	let errorId = $derived(showError && errorText ? `${uid}-error` : undefined);
 
 	// Use derived for computed allowSearch
 	let computedAllowSearch = $derived(searchFunction ? true : allowSearch);
@@ -236,10 +249,26 @@
 	let containerElement: HTMLElement | undefined = $state(undefined);
 	let textboxElement: HTMLElement | undefined = $state(undefined);
 	let buttonElement: HTMLElement | undefined = $state(undefined);
+	let actionsElement: HTMLElement | undefined = $state(undefined);
 	let comboBoxKeyDown: ((e: KeyboardEvent) => void) | undefined = $state(undefined);
+	/** Id of the highlighted option, from the listbox */
+	let activeDescendant: string | undefined = $state(undefined);
+
+	/** Open the list (moving focus into the search input when search is on) */
+	function openList() {
+		open = true;
+		if (computedAllowSearch) tick().then(focusTextbox);
+	}
 
 	function onKeyDown(e: KeyboardEvent) {
-		if (!open) return;
+		if (!open) {
+			// ArrowDown / Alt+ArrowDown / ArrowUp open a closed list (Enter and Space click the button)
+			if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.ctrlKey && !e.metaKey) {
+				e.preventDefault();
+				openList();
+			}
+			return;
+		}
 
 		if (e.key === 'Escape') {
 			e.preventDefault();
@@ -262,11 +291,48 @@
 		if (hadFocus) tick().then(() => buttonElement?.focus({ preventScroll: true }));
 	}
 
+	/**
+	 * The list isn't in the tab order (focus stays in the field), so close it when focus leaves
+	 * the field for another element, e.g. on Tab. Ignores focus moving nowhere (relatedTarget
+	 * null, e.g. the field being swapped out), which clickOutside handles for mouse users.
+	 */
+	function onFocusOut(e: FocusEvent) {
+		const next = e.relatedTarget as Node | null;
+		if (open && next && !containerElement?.contains(next)) open = false;
+	}
+
 	function closePopover(e: MouseEvent) {
 		if (textboxElement && textboxElement.contains(e.target as HTMLElement)) return;
 		if (buttonElement && buttonElement.contains(e.target as HTMLElement)) return;
+		if (actionsElement && actionsElement.contains(e.target as HTMLElement)) return;
 
 		open = false;
+	}
+
+	/** Copy / clear buttons sit beside the field (not inside it), so Escape there closes too */
+	function onActionsKeyDown(e: KeyboardEvent) {
+		if (open && e.key === 'Escape') {
+			e.preventDefault();
+			closeAndRefocus();
+		}
+	}
+
+	/** Clear the selection and put focus back in the field (the clear button disappears) */
+	function clearSelection() {
+		internalValue = undefined;
+		value = undefined;
+		rawValue = undefined;
+		if (computedAllowSearch) {
+			filterString = '';
+			core.filteredGroups = core.allGroups;
+		}
+
+		onchange?.(undefined);
+		onchangeRaw?.(undefined);
+
+		core.allGroups.flatMap((x) => x.items).forEach((x) => (x.selected = false));
+
+		tick().then(() => (textboxElement ?? buttonElement)?.focus({ preventScroll: true }));
 	}
 
 	function copyCurrentValue() {
@@ -289,8 +355,43 @@
 	});
 </script>
 
-<div class="select-container {containerClass}" bind:this={containerElement}>
-	<FormGroup {label} {required} {tooltipContent} {tooltipText} {tooltipLocation}>
+{#snippet actions()}
+	<!-- Beside the field, not inside it: a button can't contain other buttons -->
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div class="btn-clear-container" bind:this={actionsElement} onkeydown={onActionsKeyDown}>
+		<ActionIcon
+			variant="secondary-subtle"
+			svg={iconCopy}
+			size="0.75rem"
+			ariaLabel="Copy value"
+			onclick={(e: MouseEvent) => {
+				copyCurrentValue();
+				e.stopPropagation();
+			}}
+		/>
+		<ActionIcon
+			variant="secondary-subtle"
+			svg={iconX}
+			size="0.75rem"
+			ariaLabel="Clear selection"
+			onclick={(e: MouseEvent) => {
+				clearSelection();
+				e.stopPropagation();
+			}}
+		/>
+	</div>
+{/snippet}
+
+<div class="select-container {containerClass}" bind:this={containerElement} onfocusout={onFocusOut}>
+	<FormGroup
+		id={uid}
+		labelFor={false}
+		{label}
+		{required}
+		{tooltipContent}
+		{tooltipText}
+		{tooltipLocation}
+	>
 		{#if computedAllowSearch && open}
 			<div class="select-input-wrapper">
 				<input
@@ -304,42 +405,23 @@
 					placeholder={isEmpty ? placeholder : rawValue?.label || ''}
 					class="select select-input {extraClasses} {classes}"
 					type="search"
+					role="combobox"
+					aria-autocomplete="list"
+					aria-haspopup="listbox"
+					aria-expanded={open}
+					aria-controls={open ? listboxId : undefined}
+					aria-activedescendant={open ? activeDescendant : undefined}
+					aria-labelledby={nameId}
+					aria-required={required || undefined}
+					aria-invalid={showError || undefined}
+					aria-describedby={errorId}
 				/>
 				{#if core.preloading || core.searching}
 					<div class="loader">
 						<Loader inline sizeOverride="1.125rem" />
 					</div>
 				{:else if !isEmpty}
-					<div class="btn-clear-container">
-						<ActionIcon
-							variant="secondary-subtle"
-							svg={iconCopy}
-							size="0.75rem"
-							onclick={(e: MouseEvent) => {
-								copyCurrentValue();
-								e.stopPropagation();
-							}}
-						/>
-						<ActionIcon
-							variant="secondary-subtle"
-							svg={iconX}
-							size="0.75rem"
-							onclick={(e: MouseEvent) => {
-								internalValue = undefined;
-								value = undefined;
-								rawValue = undefined;
-								filterString = '';
-								core.filteredGroups = core.allGroups;
-
-								onchange?.(undefined);
-								onchangeRaw?.(undefined);
-
-								core.allGroups.flatMap((x) => x.items).forEach((x) => (x.selected = false));
-
-								e.stopPropagation();
-							}}
-						/>
-					</div>
+					{@render actions()}
 				{:else}
 					<div class="select-icon">
 						<Icon svg={selectorSvg} size="1rem" />
@@ -347,71 +429,64 @@
 				{/if}
 			</div>
 		{:else}
-			<button
-				type="button"
-				bind:this={buttonElement}
-				onclick={() => {
-					open = !open;
-					if (open && computedAllowSearch) {
-						tick().then(focusTextbox);
-					}
-				}}
-				onkeydown={(e) => onKeyDown(e)}
-				name={resolvedName}
-				disabled={core.preloading || disabled}
-				class="select {extraClasses} {classes}"
-			>
-				{#if isEmpty}
-					<span class="placeholder">{core.preloading ? 'Loading...' : placeholder}</span>
-				{:else if rawValue?.selectedComponent}
-					{@const DisplayComponent = rawValue.selectedComponent}
-					<DisplayComponent option={rawValue} {...rawValue.selectedComponentProps} />
-				{:else}
-					<span>
-						{rawValue?.label}
-					</span>
+			<div class="select-input-wrapper">
+				<!-- Select-only combobox: named by the label plus the shown value (or placeholder) -->
+				<button
+					type="button"
+					bind:this={buttonElement}
+					onclick={() => {
+						open = !open;
+						if (open && computedAllowSearch) {
+							tick().then(focusTextbox);
+						}
+					}}
+					onkeydown={(e) => onKeyDown(e)}
+					name={resolvedName}
+					disabled={core.preloading || disabled}
+					class="select {extraClasses} {classes}"
+					role="combobox"
+					aria-haspopup="listbox"
+					aria-expanded={open}
+					aria-controls={open ? listboxId : undefined}
+					aria-activedescendant={open ? activeDescendant : undefined}
+					aria-labelledby={buttonLabelledby}
+					aria-required={required || undefined}
+					aria-invalid={showError || undefined}
+					aria-describedby={errorId}
+				>
+					{#if isEmpty}
+						<span class="placeholder" id="{uid}-value">
+							{core.preloading ? 'Loading...' : placeholder}
+						</span>
+					{:else if rawValue?.selectedComponent}
+						{@const DisplayComponent = rawValue.selectedComponent}
+						<!-- The custom display can hold extra text (email, status); name it by the label -->
+						<span id="{uid}-value" hidden>{rawValue.label}</span>
+						<DisplayComponent option={rawValue} {...rawValue.selectedComponentProps} />
+					{:else}
+						<span id="{uid}-value">
+							{rawValue?.label}
+						</span>
+					{/if}
+					{#if core.preloading || core.searching}
+						<div class="loader">
+							<Loader inline sizeOverride="1.125rem" />
+						</div>
+					{:else if !(open && !isEmpty)}
+						<div class="select-icon">
+							<Icon svg={selectorSvg} size="1rem" />
+						</div>
+					{/if}
+				</button>
+				{#if open && !isEmpty && !(core.preloading || core.searching)}
+					{@render actions()}
 				{/if}
-				{#if core.preloading || core.searching}
-					<div class="loader">
-						<Loader inline sizeOverride="1.125rem" />
-					</div>
-				{:else if open && !isEmpty}
-					<div class="btn-clear-container">
-						<ActionIcon
-							variant="secondary-subtle"
-							svg={iconCopy}
-							size="0.75rem"
-							onclick={(e: MouseEvent) => {
-								copyCurrentValue();
-								e.stopPropagation();
-							}}
-						/>
-						<ActionIcon
-							variant="secondary-subtle"
-							svg={iconX}
-							size="0.75rem"
-							onclick={(e: MouseEvent) => {
-								internalValue = undefined;
-								value = undefined;
-								rawValue = undefined;
-
-								onchange?.(undefined);
-								onchangeRaw?.(undefined);
-
-								core.allGroups.flatMap((x) => x.items).forEach((x) => (x.selected = false));
-
-								e.stopPropagation();
-							}}
-						/>
-					</div>
-				{:else}
-					<div class="select-icon">
-						<Icon svg={selectorSvg} size="1rem" />
-					</div>
-				{/if}
-			</button>
+			</div>
 		{/if}
 	</FormGroup>
+	{#if !label && ariaLabel}
+		<span id="{uid}-name" hidden>{ariaLabel}</span>
+	{/if}
 	{#if open}
 		<!-- Rendered in the top layer so a scrolling Dialog body cannot clip it -->
 		<div
@@ -421,6 +496,10 @@
 			<div class="select-panel-inner" use:clickOutside={closePopover}>
 				<ComboBoxMulti
 					bind:this={comboBoxEl}
+					bind:activeDescendant
+					id={listboxId}
+					labelledby={nameId}
+					label={label || ariaLabel || undefined}
 					{filterString}
 					values={rawValue ? [rawValue] : []}
 					{onSelection}
@@ -436,7 +515,8 @@
 		</div>
 	{/if}
 	{#if showError && errorText}
-		<div class="text-error text-xs">{errorText}</div>
+		<!-- FormGroup's `{id}-error` contract; the field points at it with aria-describedby -->
+		<div class="text-error text-xs" id={errorId}>{errorText}</div>
 	{/if}
 </div>
 

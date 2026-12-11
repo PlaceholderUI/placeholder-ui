@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Editor } from '@tiptap/core';
-	import ToolbarButton from './ToolbarButton.svelte';
+	import ToolbarButton, { trackEditor } from './ToolbarButton.svelte';
 	import { iconAlignLeft } from '#lib/icon/index.js';
 
 	interface Props {
@@ -13,6 +13,6 @@
 <ToolbarButton
 	icon={iconAlignLeft}
 	title="Align Left"
-	active={editor.isActive({ textAlign: 'left' })}
+	pressed={trackEditor(editor).isActive({ textAlign: 'left' })}
 	onclick={() => editor.chain().focus().setTextAlign('left').run()}
 />

@@ -123,12 +123,35 @@
 
 	let resolvedName = $derived((name || label || autoName).replace(/[^a-zA-Z0-9_\-:.]/g, '_'));
 
-	let id = $derived.by(() => {
-		if (inputId) return inputId;
-		// convert label to lowercase, replace spaces with hyphens
-		if (label) return `input-${label.toLowerCase().replace(/ /g, '-')}`;
-		// generate 6 character random string
-		return Math.random().toString(36).substring(2, 8);
+	const uid = $props.id();
+	/** `inputId`, else an `id` passed through to the input, else a generated, SSR-stable id. */
+	let id = $derived(inputId || (rest.id as string | undefined) || uid);
+	/** Id of the error text (shared convention with FormGroup: `{id}-error`). */
+	let errorId = $derived(`${id}-error`);
+	let errorShown = $derived(showError && !!errorText);
+
+	function addToken(el: Element, attr: string, token: string) {
+		const tokens = (el.getAttribute(attr) ?? '').split(/\s+/).filter(Boolean);
+		if (!tokens.includes(token)) el.setAttribute(attr, [...tokens, token].join(' '));
+	}
+
+	function removeToken(el: Element, attr: string, token: string) {
+		const tokens = (el.getAttribute(attr) ?? '').split(/\s+/).filter((t) => t && t !== token);
+		if (tokens.length) el.setAttribute(attr, tokens.join(' '));
+		else el.removeAttribute(attr);
+	}
+
+	// Link the error text while it shows. Added as a token rather than rendered as an attribute,
+	// so it merges with the consumer's aria-describedby (passed through `rest`) and with tokens
+	// that a wrapping Tooltip adds at runtime, instead of overwriting them.
+	$effect(() => {
+		const el = textboxElement;
+		const token = errorId;
+		// Re-apply after Svelte rewrites the attribute because the consumer's value changed
+		void rest['aria-describedby'];
+		if (!el || !errorShown) return;
+		addToken(el, 'aria-describedby', token);
+		return () => removeToken(el, 'aria-describedby', token);
 	});
 
 	const extraClasses: string[] = $derived.by(() => {
@@ -165,6 +188,7 @@
 				{readonly}
 				{autofocus}
 				{required}
+				aria-invalid={showError ? 'true' : rest['aria-invalid']}
 				autocomplete={autocomplete as any}
 				bind:value
 				bind:this={textboxElement}
@@ -207,8 +231,8 @@
 				</div>
 			{/if}
 		</div>
-		{#if showError && errorText}
-			<div class="text-error text-sm">{errorText}</div>
+		{#if errorShown}
+			<div class="text-error text-sm" id={errorId}>{errorText}</div>
 		{/if}
 		{@render children?.()}
 	</FormGroup>

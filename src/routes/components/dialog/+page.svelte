@@ -155,16 +155,19 @@
 					<div class="item-actions">
 						<ActionIcon
 							svg={iconDownload}
+							ariaLabel="Download {selectedItem}"
 							variant="primary-subtle"
 							onclick={() => (customDialog = true)}
 						/>
 						<ActionIcon
 							svg={iconEdit}
+							ariaLabel="Edit {selectedItem}"
 							variant="secondary-subtle"
 							onclick={() => (formDialog = true)}
 						/>
 						<ActionIcon
 							svg={iconTrash}
+							ariaLabel="Delete {selectedItem}"
 							variant="danger-subtle"
 							onclick={() => (deleteDialog = true)}
 						/>
@@ -277,7 +280,13 @@
 <Dialog bind:show={infoDialog} title="Information">
 	<div class="dialog-content">
 		<div class="info-content">
-			<ActionIcon svg={iconInfoCircle} variant="primary-subtle" size="2rem" />
+			<ActionIcon
+				svg={iconInfoCircle}
+				variant="primary-subtle"
+				size="2rem"
+				aria-hidden="true"
+				tabindex={-1}
+			/>
 			<div>
 				<p><strong>Welcome to the Dialog Component!</strong></p>
 				<p>This dialog demonstrates basic information display with icons and styled content.</p>
@@ -308,7 +317,13 @@
 <Dialog bind:show={deleteDialog} title="Confirm Delete">
 	<div class="dialog-content">
 		<div class="warning-content">
-			<ActionIcon svg={iconAlertTriangle} variant="danger-subtle" size="2rem" />
+			<ActionIcon
+				svg={iconAlertTriangle}
+				variant="danger-subtle"
+				size="2rem"
+				aria-hidden="true"
+				tabindex={-1}
+			/>
 			<div>
 				<p><strong>Are you sure you want to delete this item?</strong></p>
 				<p>"{selectedItem}" will be permanently deleted. This action cannot be undone.</p>
@@ -353,6 +368,7 @@
 <ConfirmDialog
 	bind:show={confirmCustom}
 	title="Rename item"
+	role="dialog"
 	okText="Rename"
 	okDisabled={!confirmNote}
 	onConfirm={() => {
@@ -429,7 +445,13 @@
 <Dialog bind:show={customDialog} title="Download File" size="lg">
 	<div class="dialog-content">
 		<div class="download-content">
-			<ActionIcon svg={iconDownload} variant="tertiary-subtle" size="3rem" />
+			<ActionIcon
+				svg={iconDownload}
+				variant="tertiary-subtle"
+				size="3rem"
+				aria-hidden="true"
+				tabindex={-1}
+			/>
 			<div class="download-info">
 				<h3>Ready to Download</h3>
 				<p>File: <strong>{selectedItem}</strong></p>

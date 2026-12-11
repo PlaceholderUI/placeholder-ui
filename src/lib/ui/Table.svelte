@@ -33,6 +33,11 @@
 		 * column for assistive technology (sort button, resize handle). On a sortable column the
 		 * header sits inside the sort button, so it must not contain interactive elements. */
 		header?: Snippet<[Column<T>]>;
+		/** With the table's `rowHref`, render this column's cell content inside the row's link (a
+		 * real `<a href>`, so keyboard and screen reader users can open the row). Default: the first
+		 * column. Pick a column whose text names the row (e.g. a name, not an id). The content sits
+		 * inside the link, so it must not contain interactive elements. */
+		rowLink?: boolean;
 	}
 
 	export interface ColumnGroup {
@@ -53,6 +58,8 @@
 		searchable?: boolean;
 		/** Placeholder text for search input */
 		searchPlaceholder?: string;
+		/** Accessible name of the search input (default: `searchPlaceholder`, else "Search table") */
+		searchLabel?: string;
 		/** Additional CSS classes */
 		class?: string;
 		/** Enable alternating row colors */
@@ -69,12 +76,19 @@
 		children?: Snippet;
 		/** Action buttons snippet, receives row data and index */
 		buttons?: Snippet<[T, number]>;
-		/** Callback when a row is clicked */
+		/** Callback when a row is clicked. Rows without a link (`rowHref`) are then also
+		 * focusable and call it on Enter, for keyboard users. */
 		onrowclick?: (row: T, index: number) => void;
 		/** Returns a URL for a row. When provided, rows act as links: a plain click
 		 * navigates client-side, while middle-click or ctrl/cmd/shift-click opens the
-		 * URL in a new tab. Return a falsy value to make a row non-navigable. */
+		 * URL in a new tab. Return a falsy value to make a row non-navigable. The cell of
+		 * the column marked `rowLink` (default: the first column) renders a real link to
+		 * the URL, so keyboard and screen reader users can reach and open the row. */
 		rowHref?: (row: T, index: number) => string | undefined | null;
+		/** Returns a short name for a row (e.g. the user's name). Used to name the row's
+		 * controls for assistive technology: "Select {label}", "Expand {label}" and
+		 * "Collapse {label}" instead of "Select row", "Expand row" and "Collapse row". */
+		rowLabel?: (row: T, index: number) => string;
 		/** Enable checkbox selection */
 		selectable?: boolean;
 		/** Field name used to uniquely identify rows (required when selectable is true) */
@@ -144,6 +158,7 @@
 		rows = [],
 		searchable = false,
 		searchPlaceholder = 'Search...',
+		searchLabel = undefined,
 		class: tableClass = '',
 		striped = false,
 		notRounded = false,
@@ -154,6 +169,7 @@
 		buttons,
 		onrowclick,
 		rowHref = undefined,
+		rowLabel = undefined,
 		selectable = false,
 		rowKey = undefined,
 		selectedRows = $bindable([]),
@@ -180,6 +196,8 @@
 	}: TableProps = $props();
 
 	const DEFAULT_MIN_WIDTH = 48;
+
+	const uid = $props.id();
 
 	let headerCells: HTMLElement[] = $state([]);
 	/** Widths the columns were drawn at before the first resize, which a reset restores. */
@@ -356,6 +374,13 @@
 		onselect?.(selectedRows);
 	}
 
+	// Expansion wins on rows that can expand; selection stays available via the
+	// checkbox and still handles non-expandable rows.
+	function toggleRowState(row: any, index: number) {
+		if (expandable && rowCanExpand(row, index)) toggleExpand(row, index);
+		else if (selectable) toggleRow(row);
+	}
+
 	// Handle a row click. Middle-click and ctrl/cmd/shift-click are treated as
 	// open-in-new-tab intent when a rowHref is provided.
 	function handleRowClick(row: any, index: number, event: MouseEvent) {
@@ -363,13 +388,8 @@
 		const newTabIntent = event.button === 1 || event.ctrlKey || event.metaKey || event.shiftKey;
 
 		// Expansion/selection toggling only applies to a plain primary click without
-		// nav intent. Expansion wins on rows that can expand; selection stays
-		// available via the checkbox and still handles non-expandable rows.
-		if (expandable && !href && event.button !== 1 && rowCanExpand(row, index)) {
-			toggleExpand(row, index);
-		} else if (selectable && !href && event.button !== 1) {
-			toggleRow(row);
-		}
+		// nav intent.
+		if (!href && event.button !== 1) toggleRowState(row, index);
 
 		onrowclick?.(row, index);
 
@@ -378,6 +398,20 @@
 			if (newTabIntent) window.open(href, '_blank', 'noopener');
 			else navigateTo(href).catch(console.error);
 		}
+	}
+
+	// Enter on a focusable row (onrowclick without a link) acts like a plain click. Keys from
+	// controls inside the row are theirs.
+	function handleRowKeydown(row: any, index: number, event: KeyboardEvent) {
+		if (event.target !== event.currentTarget || event.key !== 'Enter') return;
+		if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+		event.preventDefault();
+		toggleRowState(row, index);
+		onrowclick?.(row, index);
+	}
+
+	function rowName(row: any, index: number): string {
+		return rowLabel?.(row, index) || 'row';
 	}
 
 	// Toggle all visible rows (the current page when paginated, else all filtered rows)
@@ -511,6 +545,22 @@
 			: filteredRows.length
 	);
 
+	// The column whose cell holds a linked row's <a>: the one marked rowLink, else the first.
+	const linkColumn = $derived(
+		Math.max(
+			0,
+			columns.findIndex((c) => c.rowLink)
+		)
+	);
+
+	// Announced politely when it changes: loading, and the result count after a search or page change
+	const statusMessage = $derived.by(() => {
+		if (loading) return 'Loading...';
+		if (filteredRows.length === 0) return emptyMessage;
+		if (paginated && totalPages > 1) return `Showing ${pageStart}–${pageEnd} of ${rowCount}`;
+		return `${rowCount} ${rowCount === 1 ? 'row' : 'rows'}`;
+	});
+
 	function ariaSort(column: Column): 'ascending' | 'descending' | 'none' | undefined {
 		if (!column.sortable) return undefined;
 		if (sortKey !== column.key) return 'none';
@@ -549,6 +599,18 @@
 	});
 </script>
 
+{#snippet cellContent(column: Column, value: any, row: any, index: number)}
+	{#if column.cell}
+		{@render column.cell({ value, row, index })}
+	{:else if column.render}
+		{@html column.render(value, row)}
+	{:else if typeof value === 'function'}
+		{@render value()}
+	{:else}
+		{value ?? ''}
+	{/if}
+{/snippet}
+
 <div class="table-container">
 	{#if searchable}
 		<div class="table-search">
@@ -557,12 +619,18 @@
 				bind:value={searchQuery}
 				leftIconSvg={iconSearch}
 				class="search-input"
+				aria-label={searchLabel || searchPlaceholder || 'Search table'}
 			/>
 		</div>
 	{/if}
 
 	<div class="table-wrapper {notRounded ? '' : 'rounded'}">
-		<table class={tableClasses} class:resized style:min-width={tableMinWidth}>
+		<table
+			class={tableClasses}
+			class:resized
+			style:min-width={tableMinWidth}
+			aria-busy={loading ? 'true' : undefined}
+		>
 			<thead>
 				{#if groupCells.length > 0}
 					<tr class="group-row">
@@ -589,7 +657,9 @@
 				{/if}
 				<tr>
 					{#if expandable}
-						<th class="table-header expand-cell" style="width: 2.5rem"></th>
+						<th class="table-header expand-cell" style="width: 2.5rem" scope="col">
+							<span class="sr-only">Expand</span>
+						</th>
 					{/if}
 					{#if selectable && rowKey}
 						<th class="table-header checkbox-cell" style="width: 2.5rem">
@@ -685,6 +755,9 @@
 				{:else}
 					{#each pagedRows as row, index}
 						{@const expanded = isRowExpanded(row)}
+						{@const href = rowHref?.(row, index) || undefined}
+						{@const keyboardRow = !!onrowclick && !href}
+						{@const detailId = `${uid}-detail-${index}`}
 						<tr
 							class={(onrowclick ||
 							selectable ||
@@ -696,10 +769,12 @@
 								(expanded ? ' expanded' : '') +
 								(rowClass?.(row, index) ? ` ${rowClass(row, index)}` : '')}
 							class:row-even={index % 2 === 1}
+							tabindex={keyboardRow ? 0 : undefined}
+							onkeydown={keyboardRow ? (e) => handleRowKeydown(row, index, e) : undefined}
 							onclick={(e) => handleRowClick(row, index, e)}
 							onmousedown={(e) => {
 								// Suppress the default middle-button action (autoscroll) so auxclick fires.
-								if (e.button === 1 && rowHref?.(row, index)) e.preventDefault();
+								if (e.button === 1 && href) e.preventDefault();
 							}}
 							onauxclick={(e) => {
 								if (e.button === 1) handleRowClick(row, index, e);
@@ -717,7 +792,8 @@
 											class="expand-toggle"
 											class:expanded
 											aria-expanded={expanded}
-											aria-label={expanded ? 'Collapse row' : 'Expand row'}
+											aria-controls={expanded ? detailId : undefined}
+											aria-label={`${expanded ? 'Collapse' : 'Expand'} ${rowName(row, index)}`}
 											onclick={() => toggleExpand(row, index)}
 										>
 											<Icon svg={iconChevronRight} size="1rem" />
@@ -735,21 +811,21 @@
 										controlled
 										checked={isRowSelected(row)}
 										onchange={() => toggleRow(row)}
-										ariaLabel="Select row"
+										ariaLabel={`Select ${rowName(row, index)}`}
 									/>
 								</td>
 							{/if}
-							{#each columns as column}
+							{#each columns as column, columnIndex}
 								{@const value = getValue(row, column.key)}
 								<td class="table-cell {column.align || 'left'}">
-									{#if column.cell}
-										{@render column.cell({ value, row, index })}
-									{:else if column.render}
-										{@html column.render(value, row)}
-									{:else if typeof value === 'function'}
-										{@render value()}
+									{#if href && columnIndex === linkColumn}
+										<!-- A real link for keyboard and screen reader users. Its clicks bubble to the
+										     row, which navigates (or opens a new tab) exactly as for any row click. -->
+										<a class="row-link" {href}>
+											{@render cellContent(column, value, row, index)}
+										</a>
 									{:else}
-										{value ?? ''}
+										{@render cellContent(column, value, row, index)}
 									{/if}
 								</td>
 							{/each}
@@ -765,7 +841,7 @@
 							{/if}
 						</tr>
 						{#if expanded && expandedContent}
-							<tr class="detail-row" class:row-even={index % 2 === 1}>
+							<tr class="detail-row" class:row-even={index % 2 === 1} id={detailId}>
 								<td class="detail-cell" colspan={totalColumns}>
 									{@render expandedContent(row, index)}
 								</td>
@@ -776,6 +852,8 @@
 			</tbody>
 		</table>
 	</div>
+
+	<div class="sr-only" role="status">{statusMessage}</div>
 
 	{#if paginated && (!loading || serverPaged) && totalPages > 1}
 		<div class="table-pagination">
@@ -1051,6 +1129,25 @@
 
 	.clickable-row {
 		cursor: pointer;
+	}
+
+	/* Focusable rows (onrowclick without a link) */
+	.pui-table tbody tr[tabindex]:focus-visible {
+		outline: 2px solid var(--ui-focus-color);
+		outline-offset: -2px;
+	}
+
+	/* A linked row's link reads as the plain cell text; the row shows the hover. */
+	.row-link,
+	.row-link:hover {
+		color: inherit;
+		text-decoration: none;
+	}
+
+	.row-link:focus-visible {
+		outline: 2px solid var(--ui-focus-color);
+		outline-offset: 2px;
+		border-radius: var(--ui-radius-sm);
 	}
 
 	.clickable-row:hover {

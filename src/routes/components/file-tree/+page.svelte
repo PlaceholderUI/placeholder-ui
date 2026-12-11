@@ -226,7 +226,8 @@
 		Hierarchical file/folder tree with drag-and-drop. Drag a node near the top or bottom of a row to
 		drop it BEFORE or AFTER as a sibling; drag onto the middle of a folder to drop it INTO. Folders
 		expand automatically after hovering for a moment with a drag in progress. Right-click a row for
-		a customisable context menu (Rename, Duplicate, New, Delete).
+		a customisable context menu (Rename, Duplicate, New, Delete). The tree is fully keyboard
+		operable too: see "Keyboard" below.
 	</p>
 </div>
 
@@ -265,6 +266,7 @@
 
 				<div class="filetree-container">
 					<FileTree
+						ariaLabel="Project files"
 						bind:nodes
 						bind:selectedId
 						{selectable}
@@ -402,17 +404,26 @@
 			</li>
 			<li>
 				<code>isDraggable</code> — boolean (default <code>true</code>). When false, rows can't be
-				dragged and the tree won't accept drops.
+				dragged, the tree won't accept drops and the keyboard move shortcuts are off.
 			</li>
 			<li>
-				<code>onSelect(node)</code> — fires on row click.
+				<code>ariaLabel</code> — accessible name of the tree (default <code>'Files'</code>), or
+				<code>ariaLabelledby</code> — the id of a visible heading that names it.
 			</li>
 			<li>
-				<code>onDoubleClick(node)</code> — fires on row double-click (e.g. to open a file).
-				<code>onSelect</code> fires first for each of the two clicks.
+				<code>moveInstructions</code> — the keyboard move hint screen readers read as each row's
+				description while <code>isDraggable</code>. Pass <code>''</code> to omit it.
 			</li>
 			<li>
-				<code>onDrop({'{'} sourceId, targetContainerId, index {'}'})</code> — fires after a drop.
+				<code>onSelect(node)</code> — fires on row click, or Enter (Space without checkboxes).
+			</li>
+			<li>
+				<code>onDoubleClick(node)</code> — fires on row double-click (e.g. to open a file), or Enter
+				on the row that is already selected. <code>onSelect</code> fires first for each of the two clicks.
+			</li>
+			<li>
+				<code>onDrop({'{'} sourceId, targetContainerId, index {'}'})</code> — fires after a drop or
+				a keyboard move.
 				<code>sourceId</code> is the moved node's id; <code>targetContainerId</code> is the
 				destination folder's id, or <code>null</code> when dropped at the root.
 			</li>
@@ -482,11 +493,51 @@
 		</ul>
 	</Paper>
 
+	<Paper title="Keyboard">
+		<p>
+			The tree is a single Tab stop (<code>role="tree"</code>); Tab moves on to the row's action
+			buttons, then out of the tree.
+		</p>
+		<ul>
+			<li><kbd>↑</kbd> / <kbd>↓</kbd> — previous / next visible row.</li>
+			<li>
+				<kbd>→</kbd> — expand a collapsed folder, or move to its first child.
+				<kbd>←</kbd> — collapse an expanded folder, or move to the parent folder.
+			</li>
+			<li><kbd>Home</kbd> / <kbd>End</kbd> — first / last visible row.</li>
+			<li>Typing a letter moves to the next row whose name starts with it.</li>
+			<li><kbd>*</kbd> — expand every folder at the current level.</li>
+			<li>
+				<kbd>Enter</kbd> — select the row (like a click); on the already selected row it fires
+				<code>onDoubleClick</code> (open).
+			</li>
+			<li>
+				<kbd>Space</kbd> — check or uncheck the row with <code>selectable</code>; otherwise select
+				it.
+			</li>
+			<li>
+				<kbd>Shift</kbd>+<kbd>F10</kbd> or the <kbd>Menu</kbd> key — open the context menu.
+			</li>
+			<li>
+				Moving (with <code>isDraggable</code>): <kbd>Alt</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> move the
+				row among its siblings, <kbd>Alt</kbd>+<kbd>→</kbd> moves it into the folder above it,
+				<kbd>Alt</kbd>+<kbd>←</kbd> moves it out of its folder. <kbd>Ctrl</kbd>+<kbd>X</kbd>
+				(<kbd>⌘</kbd>+<kbd>X</kbd>) cuts a row; <kbd>Ctrl</kbd>+<kbd>V</kbd> on a folder moves it
+				into the folder, on a file moves it after the file. <kbd>Esc</kbd> cancels. Each move is announced
+				to screen readers.
+			</li>
+		</ul>
+	</Paper>
+
 	<Paper title="Behaviour notes">
 		<ul>
 			<li>Dropping a folder into one of its own descendants is blocked.</li>
 			<li>Dropping in the empty space below the last node moves the item to the root.</li>
 			<li>Folders auto-expand after ~600 ms of hover during a drag.</li>
+			<li>
+				With <code>nodeActionsTrigger="hover"</code>, the action bar also shows while the row or one
+				of its actions has keyboard focus.
+			</li>
 			<li>The drag indicator shows a horizontal bar for before/after, dashed outline for INTO.</li>
 			<li>
 				With <code>selectable</code>, dropping a node into a fully checked folder checks it, since

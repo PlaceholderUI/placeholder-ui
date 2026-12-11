@@ -132,6 +132,7 @@
 							src=""
 							initials={user.initials}
 							backgroundColor={user.color}
+							ariaLabel={user.name}
 							onClick={() => handleAvatarClick(user.name)}
 						/>
 					{/each}
@@ -152,10 +153,25 @@
 				<h4>Linked Avatars</h4>
 				<div class="row">
 					<Avatar src="/favicon.png" alt="Profile" href="#profile" />
-					<Avatar src="" initials="LK" backgroundColor="#4ECDC4" href="#settings" />
-					<Avatar src="" fallBackSvg={iconUserPlus} backgroundColor="#FF6B6B" href="#add-user" />
+					<Avatar
+						src=""
+						initials="LK"
+						backgroundColor="#4ECDC4"
+						href="#settings"
+						ariaLabel="Settings"
+					/>
+					<Avatar
+						src=""
+						fallBackSvg={iconUserPlus}
+						backgroundColor="#FF6B6B"
+						href="#add-user"
+						ariaLabel="Add user"
+					/>
 				</div>
-				<p class="description">These avatars are wrapped in links (href prop)</p>
+				<p class="description">
+					These avatars are wrapped in links (href prop). Give clickable and linked avatars an
+					<code>ariaLabel</code> (or <code>alt</code>) so the button or link has a name.
+				</p>
 			</div>
 
 			<div class="controls">
@@ -215,6 +231,7 @@
 							initials={user.initials}
 							backgroundColor={user.color}
 							size={3}
+							ariaLabel="Select {user.name}"
 							onClick={() => handleAvatarClick(user.name)}
 						/>
 						<div class="member-info">
@@ -231,7 +248,14 @@
 		<div class="guidelines">
 			<h4>Best Practices</h4>
 			<ul>
-				<li><strong>Provide meaningful alt text:</strong> For accessibility when using images</li>
+				<li>
+					<strong>Provide meaningful alt text:</strong> For accessibility when using images. It also names
+					the initials or icon fallback; leave it empty for decorative avatars
+				</li>
+				<li>
+					<strong>Name interactive avatars:</strong> Pass <code>ariaLabel</code> with
+					<code>onClick</code> or <code>href</code> (e.g. "Open Jane Doe's profile")
+				</li>
 				<li>
 					<strong>Use appropriate fallbacks:</strong> Initials for named users, icons for generic users
 				</li>

@@ -66,7 +66,10 @@
 
 <div class="vstack">
 	<Paper title="Vertical list with drag handle">
-		<p class="muted">Drag the grip handle to reorder. Click trash to delete.</p>
+		<p class="muted">
+			Drag the grip handle to reorder, or focus it and press Space, move with the arrow keys and
+			press Space again to drop. Click trash to delete.
+		</p>
 		<div class="task-list">
 			<Sortable
 				bind:items={tasks}
@@ -81,7 +84,11 @@
 						</span>
 						<input type="checkbox" bind:checked={task.done} />
 						<span class="title" class:done={task.done}>{task.title}</span>
-						<button class="trash" onclick={() => removeTask(task.id)} aria-label="Remove">
+						<button
+							class="trash"
+							onclick={() => removeTask(task.id)}
+							aria-label="Remove {task.title}"
+						>
 							<Icon svg={iconTrash} size="16px" />
 						</button>
 					</div>
@@ -97,7 +104,10 @@
 	</Paper>
 
 	<Paper title="Horizontal — entire item draggable">
-		<p class="muted">No handle — pick up anywhere on the chip.</p>
+		<p class="muted">
+			No handle — pick up anywhere on the chip, or focus a chip and press Space, then use Left and
+			Right.
+		</p>
 		<Sortable bind:items={tags} direction="horizontal" getKey={(t) => t}>
 			{#snippet children(tag)}
 				<span class="tag">{tag}</span>
@@ -127,6 +137,7 @@
 					reorder="drop"
 					bind:items={phases}
 					getKey={(p) => p.id}
+					itemLabel={(p) => p.name}
 					handle=".grip"
 					onChange={(items) => (phaseChange = `New order: ${items.map((p) => p.id).join(', ')}`)}
 				>
@@ -164,6 +175,12 @@
 				stable <code>getKey</code>.
 			</li>
 			<li>Press Esc or drop outside the list to cancel — the original order is restored.</li>
+			<li>
+				Keyboard: each item (or its <code>handle</code>) is focusable. Space or Enter picks it up,
+				the arrow keys (and Home/End) move it, Space or Enter drops it and Escape restores the
+				original order. Moves are announced to screen readers; <code>itemLabel</code> names the item in
+				those announcements and in an icon-only handle's label.
+			</li>
 			<li>
 				<code>reorder="drop"</code> shows a drop line instead and moves the item only when dropped.
 			</li>

@@ -165,7 +165,8 @@
 				items={siteItems}
 				inContainer
 				showDrawerButton
-				onDrawerButtonClick={() => (siteDrawerOpen = true)}
+				drawerOpen={siteDrawerOpen}
+				onDrawerButtonClick={() => (siteDrawerOpen = !siteDrawerOpen)}
 			/>
 		</div>
 		<Drawer
@@ -182,7 +183,8 @@
 			<code>variant="site"</code> is a marketing-site header: the logo sits on the left and the
 			links are pushed to the right with a 2px accent underline on the item flagged
 			<code>active</code>. Below 768px the links collapse and the drawer button (enable it with
-			<code>showDrawerButton</code>) is shown instead — resize the window to try it.
+			<code>showDrawerButton</code>) is shown instead — resize the window to try it. Pass
+			<code>drawerOpen</code> so the button announces whether the drawer is expanded.
 		</p>
 	</Paper>
 
@@ -249,7 +251,7 @@
 		<div class="navbar-demo">
 			<Navbar {appNav} items={basicItems.slice(0, 2)}>
 				{#snippet middleSection()}
-					<Select allowSearch />
+					<Select allowSearch ariaLabel="Search" />
 				{/snippet}
 			</Navbar>
 		</div>
@@ -267,6 +269,7 @@
 						svg={iconUser}
 						variant={buttonVariant}
 						size="1.25rem"
+						ariaLabel="Profile"
 						onclick={() => alert('Profile clicked')}
 					/>
 				{/snippet}
@@ -369,7 +372,12 @@
 				>
 					{#snippet middleSection()}
 						<div class="search-section">
-							<input type="search" placeholder="Search products..." class="search-input" />
+							<input
+								type="search"
+								placeholder="Search products..."
+								aria-label="Search products"
+								class="search-input"
+							/>
 						</div>
 					{/snippet}
 				</Navbar>
@@ -439,6 +447,21 @@
 				<li><code>middleSection</code> - Snippet for custom content in the center area</li>
 				<li><code>noLogo</code> - Hide the default logo component</li>
 				<li><code>logoHref</code> - Custom href for the logo link</li>
+				<li>
+					<code>logoLabel</code> - Accessible name for the logo link (defaults to "Home")
+				</li>
+				<li>
+					<code>navLabel</code> / <code>secondaryNavLabel</code> - Names of the primary and secondary
+					navigation landmarks (default "Main" / "Secondary")
+				</li>
+				<li>
+					<code>showDrawerButton</code>, <code>drawerButtonLabel</code>,
+					<code>drawerButtonCloseLabel</code> - Drawer toggle button and its open/close names
+				</li>
+				<li>
+					<code>drawerOpen</code> / <code>drawerId</code> - Drawer state and element id, exposed on
+					the toggle as <code>aria-expanded</code> / <code>aria-controls</code>
+				</li>
 				<li><code>inContainer</code> - Constrain content to container width</li>
 				<li><code>class</code> - Additional CSS classes for styling</li>
 			</ul>
@@ -464,7 +487,10 @@
 
 			<h4>Accessibility</h4>
 			<ul>
-				<li><strong>Semantic structure:</strong> Uses proper header and nav elements</li>
+				<li>
+					<strong>Semantic structure:</strong> A <code>header</code> landmark with named
+					<code>nav</code> landmarks for the primary and secondary links
+				</li>
 				<li>
 					<strong>Keyboard navigation:</strong> All links are focusable and keyboard accessible
 				</li>

@@ -11,6 +11,7 @@
 	let feeValue: number | undefined = 14580.456;
 	let rateValue: number | undefined = 0.125;
 	let neverValue: number | undefined = 150;
+	let quantityValue: number | undefined = undefined;
 </script>
 
 <div class="page-header">
@@ -95,6 +96,23 @@
 					bind:value={neverValue}
 				/>
 				<p>Value is kept and reported: {neverValue ?? 'undefined'}</p>
+			</div>
+		</div>
+	</Paper>
+
+	<Paper title="Without a visible label">
+		<div class="form-grid">
+			<div>
+				<!-- aria-* attributes are passed to the input; the error text is added to its description -->
+				<Number
+					aria-label="Quantity"
+					aria-describedby="number-quantity-hint"
+					min={1}
+					showError={quantityValue == null}
+					errorText="Enter a quantity"
+					bind:value={quantityValue}
+				/>
+				<p id="number-quantity-hint">Named with aria-label, as TimePicker does.</p>
 			</div>
 		</div>
 	</Paper>

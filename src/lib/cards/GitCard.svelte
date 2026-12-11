@@ -43,12 +43,28 @@
 			<div class="git-jobtitle" title={git.jobTitle}>{git.jobTitle}</div>
 		</div>
 		<div class="icons">
+			<!-- Icon-only links: the tooltip text is also their accessible name -->
 			{#if chatHref}
-				<ActionIcon variant="tertiary-subtle" href={chatHref(git)} svg={messageCircleSvg} />
+				<ActionIcon
+					variant="tertiary-subtle"
+					href={chatHref(git)}
+					svg={messageCircleSvg}
+					tooltip={`Chat with ${git.fullName}`}
+				/>
 			{/if}
-			<ActionIcon variant="tertiary-subtle" href={emailHref(git)} svg={mailSvg} />
+			<ActionIcon
+				variant="tertiary-subtle"
+				href={emailHref(git)}
+				svg={mailSvg}
+				tooltip={`Email ${git.fullName}`}
+			/>
 			{#if profileHref}
-				<ActionIcon variant="tertiary-subtle" href={profileHref(git)} svg={userSearchSvg} />
+				<ActionIcon
+					variant="tertiary-subtle"
+					href={profileHref(git)}
+					svg={userSearchSvg}
+					tooltip={`View ${git.fullName}'s profile`}
+				/>
 			{/if}
 		</div>
 	</div>

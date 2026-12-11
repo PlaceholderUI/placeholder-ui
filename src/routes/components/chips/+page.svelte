@@ -64,7 +64,7 @@
 	let variantTertiary: string | undefined = undefined;
 	let variantSecondary: string | undefined = undefined;
 	let variantChecked: string | undefined = 'medium';
-	let variantDeselected: string | undefined = undefined;
+	let variantDeselected: string[] = [];
 	let variantNoLabel: string | undefined = undefined;
 
 	// Multiple selection state
@@ -114,7 +114,7 @@
 	<Paper title="No Label">
 		<div class="form-grid">
 			<div class="chips-section">
-				<Chips options={statusOptions} bind:value={variantNoLabel} />
+				<Chips options={statusOptions} ariaLabel="Status" bind:value={variantNoLabel} />
 			</div>
 			<div class="chips-info">
 				<strong>Without a label:</strong>
@@ -160,7 +160,7 @@
 					selectedVariant="accent"
 					deselectedVariant="secondary"
 					options={statusOptions}
-					bind:value={variantDeselected}
+					bind:values={variantDeselected}
 				/>
 			</div>
 			<div class="chips-info">
@@ -304,7 +304,12 @@
 				<li>
 					<strong>Flexible values:</strong> Support for string, number, boolean, and object values
 				</li>
-				<li><strong>Accessibility:</strong> Proper labeling and keyboard navigation</li>
+				<li>
+					<strong>Accessibility:</strong> Single selection is a radio group (one Tab stop; arrow
+					keys, Home and End move the selection). Multiple selection is a group of toggle buttons
+					with
+					<code>aria-pressed</code>. The label names the group, and the error text is linked to it
+				</li>
 				<li><strong>Form integration:</strong> Works seamlessly with form validation</li>
 			</ul>
 		</div>

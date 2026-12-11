@@ -97,6 +97,7 @@
 	let disabledChoice = $state('active');
 	let disabledOptionChoice = $state('');
 	let errorChoice = $state('');
+	let unlabelledPriority = $state('');
 	let searchableCountry = $state('');
 	let groupedCategory = $state('');
 
@@ -387,6 +388,12 @@
 					errorText="Please select a valid option"
 					bind:value={errorChoice}
 				/>
+				<Select
+					ariaLabel="Priority"
+					options={priorityOptions}
+					placeholder="No visible label: named with ariaLabel"
+					bind:value={unlabelledPriority}
+				/>
 			</div>
 			<div class="select-info">
 				<strong>State Values:</strong>
@@ -394,6 +401,7 @@
 				<p>Disabled: {disabledChoice}</p>
 				<p>Disabled Options: {disabledOptionChoice || 'None selected'}</p>
 				<p>Error: {errorChoice || 'None selected'}</p>
+				<p>No visible label: {unlabelledPriority || 'None selected'}</p>
 			</div>
 		</div>
 	</Paper>

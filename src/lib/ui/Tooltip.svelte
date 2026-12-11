@@ -15,6 +15,8 @@
 
 	/** Hold a touch this long on an interactive control to show its tooltip. */
 	const LONG_PRESS_MS = 500;
+	/** Grace period (ms) for moving the mouse from the trigger onto the tooltip, or back. */
+	const HOVER_GRACE_MS = 100;
 	/** A touch that moves further than this (px) is a scroll or drag, not a press. */
 	const MOVE_TOLERANCE = 8;
 	/** A tooltip opened by touch hides itself after this long. */
@@ -88,6 +90,12 @@
 		onOpen?: (open: boolean) => void;
 		/** Disable the tooltip */
 		disabled?: boolean;
+		/**
+		 * Link the tooltip to the trigger's focusable element with `aria-describedby`, so screen
+		 * readers announce it with the control. Turn off when the tooltip text is already the
+		 * control's accessible name, so it isn't read twice. Default true.
+		 */
+		describe?: boolean;
 	}
 
 	let {
@@ -101,14 +109,15 @@
 		showArrow = true,
 		delay = 0,
 		onOpen,
-		disabled = false
+		disabled = false,
+		describe = true
 	}: TooltipProps = $props();
 
 	const uid = $props.id();
 	/** The floating tooltip's id. */
 	const tooltipId = `${uid}-tooltip`;
-	/** Text and HTML content is mirrored in a hidden element that is always in the DOM, so
-	 *  screen readers get the description on focus without waiting for the tooltip to render. */
+	/** The content is mirrored in a hidden element that is always in the DOM, so screen readers
+	 *  get the description on focus without waiting for the tooltip to render. */
 	const descriptionId = `${uid}-description`;
 
 	/** Half the arrow's base and its full height — the triangle is 2x wide, 1x tall. */
@@ -133,6 +142,8 @@
 	let referenceElement: HTMLElement | null = $state(null);
 	let tooltipElement: HTMLElement | null = $state(null);
 	let timeoutId: number | null = null;
+	/** Pending hide after the mouse left the trigger or the tooltip. */
+	let hideTimer: number | null = null;
 	let rafId: number | null = null;
 	/** Ancestor the tooltip's left/top actually resolve against, if not the viewport. */
 	let fixedContainer: HTMLElement | null = null;
@@ -182,7 +193,20 @@
 			clearTimeout(timeoutId);
 			timeoutId = null;
 		}
+		if (hideTimer !== null) {
+			clearTimeout(hideTimer);
+			hideTimer = null;
+		}
 		clearLongPress();
+	}
+
+	/** Hide after a short grace period, so the mouse can cross the gap onto the tooltip. */
+	function scheduleHide() {
+		cancelPending();
+		hideTimer = window.setTimeout(() => {
+			hideTimer = null;
+			hideTooltip();
+		}, HOVER_GRACE_MS);
 	}
 
 	function clearLongPress() {
@@ -200,7 +224,31 @@
 	}
 
 	function handlePointerLeave(event: PointerEvent) {
-		if (event.pointerType === 'mouse') handleMouseLeave();
+		if (event.pointerType === 'mouse') scheduleHide();
+	}
+
+	// The tooltip itself is hoverable (WCAG 1.4.13): entering it keeps it open, leaving it
+	// closes it unless the mouse goes back to the trigger.
+	function handleTooltipPointerEnter(event: PointerEvent) {
+		if (event.pointerType !== 'mouse' || !open) return;
+		if (hideTimer !== null) {
+			clearTimeout(hideTimer);
+			hideTimer = null;
+		}
+	}
+
+	function handleTooltipPointerLeave(event: PointerEvent) {
+		if (event.pointerType !== 'mouse' || !open) return;
+		// Hiding would drop focus that has moved into rich content; focusout closes it instead.
+		if (tooltipElement?.contains(document.activeElement)) return;
+		scheduleHide();
+	}
+
+	function handleTooltipFocusOut(event: FocusEvent) {
+		const next = event.relatedTarget as Node | null;
+		if (next && (referenceElement?.contains(next) || tooltipElement?.contains(next))) return;
+		cancelPending();
+		hideTooltip();
 	}
 
 	function handleFocusIn() {
@@ -210,8 +258,11 @@
 		handleMouseEnter();
 	}
 
-	function handleFocusOut() {
+	function handleFocusOut(event: FocusEvent) {
 		if (touchOpen) return;
+		// Focus moving into the tooltip's own content (e.g. a button in a rich tooltip) keeps it.
+		const next = event.relatedTarget as Node | null;
+		if (next && tooltipElement?.contains(next)) return;
 		handleMouseLeave();
 	}
 
@@ -294,6 +345,9 @@
 	function showTooltip() {
 		if (open) return;
 
+		// Reopened while still fading out: the same element comes back, so let it take the
+		// pointer again.
+		if (tooltipElement) delete tooltipElement.dataset.closing;
 		// Plain flag, not `open`: the teardown effect below must not track state.
 		counted = true;
 		openCount++;
@@ -314,6 +368,8 @@
 			clearTimeout(touchHideTimer);
 			touchHideTimer = null;
 		}
+		// The element stays on screen while it fades out; it must not catch clicks meanwhile.
+		if (tooltipElement) tooltipElement.dataset.closing = '';
 		open = false;
 		onOpen?.(false);
 	}
@@ -561,11 +617,14 @@
 	$effect(() => {
 		if (!visible) return;
 
+		// Bubble phase on window, so anything inside that handles Escape itself runs first. Only
+		// the tooltip closes: the key is consumed, so e.g. a surrounding Dialog stays open.
 		const onKeydown = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') {
-				cancelPending();
-				hideTooltip();
-			}
+			if (event.key !== 'Escape' || event.defaultPrevented || !open) return;
+			cancelPending();
+			hideTooltip();
+			event.preventDefault();
+			event.stopPropagation();
 		};
 
 		window.addEventListener('keydown', onKeydown);
@@ -586,7 +645,8 @@
 		if (!touchOpen) return;
 
 		const onPointerDown = (event: PointerEvent) => {
-			if (referenceElement?.contains(event.target as Node)) return;
+			const target = event.target as Node;
+			if (referenceElement?.contains(target) || tooltipElement?.contains(target)) return;
 			hideTooltip();
 		};
 
@@ -599,9 +659,9 @@
 	// aria-describedby are kept.
 	$effect(() => {
 		const reference = referenceElement;
-		if (!reference || disabled || !hasContent) return;
+		if (!reference || disabled || !hasContent || !describe) return;
 
-		const id = text || html ? descriptionId : tooltipId;
+		const id = descriptionId;
 		let target: Element | null = null;
 
 		const apply = () => {
@@ -653,14 +713,15 @@
 		{@render children()}
 	</div>
 
-	{#if hasContent && !disabled && (text || html)}
+	{#if hasContent && !disabled && describe}
 		<div id={descriptionId} hidden>
-			{#if text}{text}{:else if html}{@html html}{/if}
+			{#if text}{text}{:else if html}{@html html}{:else if tooltipContent}{@render tooltipContent()}{/if}
 		</div>
 	{/if}
 
-	<!-- Floating Tooltip -->
+	<!-- Floating Tooltip: mouse handlers only keep it open while hovered -->
 	{#if visible}
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 		<div
 			bind:this={tooltipElement}
 			class="tooltip-v2-floating"
@@ -671,6 +732,9 @@
 			role="tooltip"
 			use:topLayer
 			transition:fade={{ duration: 150 }}
+			onpointerenter={handleTooltipPointerEnter}
+			onpointerleave={handleTooltipPointerLeave}
+			onfocusout={handleTooltipFocusOut}
 		>
 			<div class="tooltip-v2-content">
 				{#if text}
@@ -704,7 +768,6 @@
 		left: 0;
 		top: 0;
 		z-index: 9999;
-		pointer-events: none;
 		/* Size the box independently of where it sits. With auto width the available
 		   space is viewportWidth - left, so measuring and then moving the tooltip
 		   would change the size it was measured at and retrigger the observer. */
@@ -718,6 +781,11 @@
 
 	.tooltip-v2-floating.is-positioned {
 		visibility: visible;
+	}
+
+	/* Fading out after close: never intercept the pointer */
+	.tooltip-v2-floating:global([data-closing]) {
+		pointer-events: none;
 	}
 
 	:global(.dark) .tooltip-v2-floating {

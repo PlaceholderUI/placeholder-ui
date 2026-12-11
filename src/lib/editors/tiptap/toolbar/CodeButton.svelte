@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Editor } from '@tiptap/core';
-	import ToolbarButton from './ToolbarButton.svelte';
+	import ToolbarButton, { trackEditor } from './ToolbarButton.svelte';
 	import { iconCode } from '#lib/icon/index.js';
 
 	interface Props {
@@ -13,6 +13,6 @@
 <ToolbarButton
 	icon={iconCode}
 	title="Code"
-	active={editor.isActive('code')}
+	pressed={trackEditor(editor).isActive('code')}
 	onclick={() => editor.chain().focus().toggleCode().run()}
 />

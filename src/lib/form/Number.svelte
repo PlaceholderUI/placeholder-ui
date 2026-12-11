@@ -159,13 +159,11 @@
 
 	let resolvedName = $derived((name || label || autoName).replace(/[^a-zA-Z0-9_\-:.]/g, '_'));
 
-	let id = $derived.by(() => {
-		if (inputId) return inputId;
-		// convert label to lowercase, replace spaces with hyphens
-		if (label) return `input-${label.toLowerCase().replace(/ /g, '-')}`;
-		// generate 6 character random string
-		return Math.random().toString(36).substring(2, 8);
-	});
+	const uid = $props.id();
+	/** `inputId`, else an `id` passed through to the input, else a generated, SSR-stable id. */
+	let id = $derived(inputId || (rest.id as string | undefined) || uid);
+	/** Id of the error text (shared convention with FormGroup: `{id}-error`). */
+	let errorId = $derived(`${id}-error`);
 
 	/** True when `value` is outside `min`/`max` (only possible to keep with `clamp="never"`) */
 	let outOfRange = $derived(
@@ -182,6 +180,31 @@
 
 	let hasError = $derived(showError || (clamp === 'never' && outOfRange));
 	let visibleError = $derived(showError ? errorText : clamp === 'never' ? rangeError : '');
+	let errorShown = $derived(hasError && !!visibleError);
+
+	function addToken(el: Element, attr: string, token: string) {
+		const tokens = (el.getAttribute(attr) ?? '').split(/\s+/).filter(Boolean);
+		if (!tokens.includes(token)) el.setAttribute(attr, [...tokens, token].join(' '));
+	}
+
+	function removeToken(el: Element, attr: string, token: string) {
+		const tokens = (el.getAttribute(attr) ?? '').split(/\s+/).filter((t) => t && t !== token);
+		if (tokens.length) el.setAttribute(attr, tokens.join(' '));
+		else el.removeAttribute(attr);
+	}
+
+	// Link the error text while it shows. Added as a token rather than rendered as an attribute,
+	// so it merges with the consumer's aria-describedby (passed through `rest`) and with tokens
+	// that a wrapping Tooltip adds at runtime, instead of overwriting them.
+	$effect(() => {
+		const el = numberElement;
+		const token = errorId;
+		// Re-apply after Svelte rewrites the attribute because the consumer's value changed
+		void rest['aria-describedby'];
+		if (!el || !errorShown) return;
+		addToken(el, 'aria-describedby', token);
+		return () => removeToken(el, 'aria-describedby', token);
+	});
 
 	const extraClasses: string[] = $derived.by(() => {
 		const classes = [];
@@ -350,8 +373,15 @@
 		<div class="number-input">
 			{#if formatted}
 				<!-- svelte-ignore a11y_autofocus -->
+				<!-- A text input that steps with ArrowUp/ArrowDown: exposed as a spinbutton so its
+				     value and range are announced (a native number input does this itself) -->
 				<input
 					inputmode="decimal"
+					role="spinbutton"
+					aria-valuenow={value !== undefined && isFinite(value) ? value : undefined}
+					aria-valuemin={min}
+					aria-valuemax={max}
+					aria-valuetext={displayText || undefined}
 					{...rest}
 					class="number {classes} {extraClasses.join(' ')}"
 					type="text"
@@ -435,7 +465,7 @@
 			{/if}
 		</div>
 		{#if hasError && visibleError}
-			<div class="text-error text-sm">{visibleError}</div>
+			<div class="text-error text-sm" id={errorId}>{visibleError}</div>
 		{/if}
 		{@render children?.()}
 	</FormGroup>

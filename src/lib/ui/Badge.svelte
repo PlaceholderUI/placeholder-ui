@@ -21,6 +21,11 @@
 		disabled?: boolean;
 		/** Callback when delete button is clicked (shows X button) */
 		ondelete?: () => void;
+		/**
+		 * Accessible name of the delete button, e.g. `Remove ${item.label}`. Defaults to
+		 * "Remove" followed by the badge's own text.
+		 */
+		deleteLabel?: string;
 		/** Callback when badge is clicked */
 		onclick?: () => void;
 		/** Badge content */
@@ -36,6 +41,7 @@
 		loading = false,
 		disabled = false,
 		ondelete: onDelete = undefined,
+		deleteLabel = undefined,
 		onclick: onClick = undefined,
 		children
 	}: BadgeProps = $props();
@@ -44,24 +50,38 @@
 	let type: 'a' | 'button' | 'div' = $derived(onClick ? 'button' : href ? 'a' : 'div');
 
 	const elClass = $derived(`badge ${isDisabled ? 'disabled' : ''}`);
+
+	const uid = $props.id();
+	const contentId = `${uid}-content`;
+	const deleteId = `${uid}-delete`;
 </script>
 
 <div
 	class="badge-container {variant} shape-{shape} size-{size} {onDelete ? 'badge-with-button' : ''} "
 >
 	{#if type == 'a' && !disabled}
-		<a class={elClass} {href} {target}> {@render children?.()}</a>
+		<a id={contentId} class={elClass} {href} {target}> {@render children?.()}</a>
 	{:else if type == 'button'}
-		<button type="button" class={elClass} disabled={isDisabled} onclick={onClick}>
+		<button id={contentId} type="button" class={elClass} disabled={isDisabled} onclick={onClick}>
 			{@render children?.()}
 		</button>
 	{:else}
-		<div class={elClass}>
+		<div id={contentId} class={elClass}>
 			{@render children?.()}
 		</div>
 	{/if}
 	{#if onDelete}
-		<button type="button" class="badge-button {variant}" disabled={isDisabled} onclick={onDelete}>
+		<!-- Without deleteLabel the name is "Remove" + the badge's text: the button's own aria-label
+		     followed by the content, via a self-referencing aria-labelledby. -->
+		<button
+			id={deleteId}
+			type="button"
+			class="badge-button {variant}"
+			disabled={isDisabled}
+			onclick={onDelete}
+			aria-label={deleteLabel ?? 'Remove'}
+			aria-labelledby={deleteLabel ? undefined : `${deleteId} ${contentId}`}
+		>
 			<Icon size={size === 'sm' ? '0.75rem' : size === 'lg' ? '1rem' : '0.875rem'} svg={iconX} />
 		</button>
 	{/if}

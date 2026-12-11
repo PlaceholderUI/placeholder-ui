@@ -7,6 +7,8 @@
 	let dynamicValue = $state(65);
 	let showRounded = $state(true);
 	let showAnimated = $state(true);
+
+	const uid = $props.id();
 </script>
 
 <div class="page-header">
@@ -17,35 +19,60 @@
 <div class="vstack">
 	<Paper title="Basic Usage">
 		<div class="bar-stack">
-			<ProgressBar value={0} label="0%" />
-			<ProgressBar value={25} label="25%" />
-			<ProgressBar value={50} label="50%" />
-			<ProgressBar value={75} label="75%" />
-			<ProgressBar value={100} label="100%" />
+			<ProgressBar value={0} label="0%" ariaLabel="Basic progress, empty" />
+			<ProgressBar value={25} label="25%" ariaLabel="Basic progress, quarter" />
+			<ProgressBar value={50} label="50%" ariaLabel="Basic progress, half" />
+			<ProgressBar value={75} label="75%" ariaLabel="Basic progress, three quarters" />
+			<ProgressBar value={100} label="100%" ariaLabel="Basic progress, complete" />
 		</div>
 	</Paper>
 
 	<Paper title="Variants">
 		<div class="bar-stack">
 			<div class="variant-row">
-				<span class="variant-label">Primary</span>
-				<ProgressBar value={70} variant="primary" label="70%" />
+				<span class="variant-label" id="{uid}-variant-primary">Primary</span>
+				<ProgressBar
+					value={70}
+					variant="primary"
+					label="70%"
+					ariaLabelledby="{uid}-variant-primary"
+				/>
 			</div>
 			<div class="variant-row">
-				<span class="variant-label">Accent</span>
-				<ProgressBar value={70} variant="accent" label="70%" />
+				<span class="variant-label" id="{uid}-variant-accent">Accent</span>
+				<ProgressBar
+					value={70}
+					variant="accent"
+					label="70%"
+					ariaLabelledby="{uid}-variant-accent"
+				/>
 			</div>
 			<div class="variant-row">
-				<span class="variant-label">Tertiary</span>
-				<ProgressBar value={70} variant="tertiary" label="70%" />
+				<span class="variant-label" id="{uid}-variant-tertiary">Tertiary</span>
+				<ProgressBar
+					value={70}
+					variant="tertiary"
+					label="70%"
+					ariaLabelledby="{uid}-variant-tertiary"
+				/>
 			</div>
 			<div class="variant-row">
-				<span class="variant-label">Danger</span>
-				<ProgressBar value={70} variant="danger" label="70%" />
+				<span class="variant-label" id="{uid}-variant-danger">Danger</span>
+				<ProgressBar
+					value={70}
+					variant="danger"
+					label="70%"
+					ariaLabelledby="{uid}-variant-danger"
+				/>
 			</div>
 			<div class="variant-row">
-				<span class="variant-label">Secondary</span>
-				<ProgressBar value={70} variant="secondary" label="70%" />
+				<span class="variant-label" id="{uid}-variant-secondary">Secondary</span>
+				<ProgressBar
+					value={70}
+					variant="secondary"
+					label="70%"
+					ariaLabelledby="{uid}-variant-secondary"
+				/>
 			</div>
 		</div>
 	</Paper>
@@ -53,32 +80,39 @@
 	<Paper title="Sizes">
 		<div class="bar-stack">
 			<div class="variant-row">
-				<span class="variant-label">Small</span>
-				<ProgressBar value={60} size="sm" />
+				<span class="variant-label" id="{uid}-size-sm">Small</span>
+				<ProgressBar value={60} size="sm" ariaLabelledby="{uid}-size-sm" />
 			</div>
 			<div class="variant-row">
-				<span class="variant-label">Medium</span>
-				<ProgressBar value={60} label="60%" />
+				<span class="variant-label" id="{uid}-size-md">Medium</span>
+				<ProgressBar value={60} label="60%" ariaLabelledby="{uid}-size-md" />
 			</div>
 			<div class="variant-row">
-				<span class="variant-label">Large</span>
-				<ProgressBar value={60} size="lg" label="60%" />
+				<span class="variant-label" id="{uid}-size-lg">Large</span>
+				<ProgressBar value={60} size="lg" label="60%" ariaLabelledby="{uid}-size-lg" />
 			</div>
 		</div>
 	</Paper>
 
 	<Paper title="With Labels">
 		<div class="bar-stack">
-			<ProgressBar value={42} label="42%" />
-			<ProgressBar value={88} variant="accent" label="88% Complete" />
-			<ProgressBar value={15} variant="danger" label="15% — Critical" size="lg" />
+			<ProgressBar value={42} label="42%" ariaLabel="Upload" />
+			<ProgressBar value={88} variant="accent" label="88% Complete" ariaLabel="Installation" />
+			<ProgressBar
+				value={15}
+				variant="danger"
+				label="15% — Critical"
+				size="lg"
+				ariaLabel="Battery"
+			/>
 		</div>
 	</Paper>
 
 	<Paper title="Multi-Segment">
 		<div class="bar-stack">
-			<h4>Disk Usage</h4>
+			<h4 id="{uid}-disk">Disk Usage</h4>
 			<ProgressBar
+				ariaLabelledby="{uid}-disk"
 				size="lg"
 				segments={[
 					{ value: 35, variant: 'primary', label: 'System 35%' },
@@ -87,8 +121,9 @@
 				]}
 			/>
 
-			<h4>Budget Allocation</h4>
+			<h4 id="{uid}-budget">Budget Allocation</h4>
 			<ProgressBar
+				ariaLabelledby="{uid}-budget"
 				size="lg"
 				segments={[
 					{ value: 40, variant: 'accent', label: 'Salaries' },
@@ -98,8 +133,9 @@
 				]}
 			/>
 
-			<h4>Task Progress</h4>
+			<h4 id="{uid}-tasks">Task Progress</h4>
 			<ProgressBar
+				ariaLabelledby="{uid}-tasks"
 				segments={[
 					{ value: 50, variant: 'accent', label: 'Done' },
 					{ value: 20, variant: 'tertiary', label: 'Review' },
@@ -112,8 +148,14 @@
 	<Paper title="Interactive">
 		<div class="bar-stack">
 			<Slider bind:value={dynamicValue} label="Progress" min={0} max={100} step={1} />
-			<ProgressBar value={dynamicValue} label="{dynamicValue}%" />
-			<ProgressBar value={dynamicValue} variant="accent" size="lg" label="{dynamicValue}%" />
+			<ProgressBar value={dynamicValue} label="{dynamicValue}%" ariaLabel="Interactive progress" />
+			<ProgressBar
+				value={dynamicValue}
+				variant="accent"
+				size="lg"
+				label="{dynamicValue}%"
+				ariaLabel="Interactive progress, large"
+			/>
 		</div>
 	</Paper>
 
@@ -123,8 +165,15 @@
 			<Checkbox bind:checked={showAnimated} label="Animated" />
 		</div>
 		<div class="bar-stack">
-			<ProgressBar value={65} label="65%" rounded={showRounded} animated={showAnimated} />
 			<ProgressBar
+				value={65}
+				label="65%"
+				rounded={showRounded}
+				animated={showAnimated}
+				ariaLabel="Options preview"
+			/>
+			<ProgressBar
+				ariaLabel="Options preview, segmented"
 				rounded={showRounded}
 				animated={showAnimated}
 				size="lg"

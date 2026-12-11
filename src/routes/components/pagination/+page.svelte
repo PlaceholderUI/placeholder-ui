@@ -156,6 +156,7 @@
 							bind:selectedPage={smallPage}
 							totalPages={5}
 							onPageChange={handleSmallPageChange}
+							ariaLabel="Small dataset pages"
 						/>
 						<span class="current-info">Current: Page {smallPage} of 5</span>
 					</div>
@@ -166,6 +167,7 @@
 							bind:selectedPage={basicPage}
 							totalPages={15}
 							onPageChange={handleBasicPageChange}
+							ariaLabel="Medium dataset pages"
 						/>
 						<span class="current-info">Current: Page {basicPage} of 15</span>
 					</div>
@@ -176,6 +178,7 @@
 							bind:selectedPage={largePage}
 							totalPages={100}
 							onPageChange={handleLargePageChange}
+							ariaLabel="Large dataset pages"
 						/>
 						<span class="current-info">Current: Page {largePage} of 100</span>
 					</div>
@@ -202,15 +205,15 @@
 				<div class="config-controls">
 					<div class="config-group">
 						<label for="total-pages">Total Pages:</label>
-						<Textbox bind:value={totalPagesConfig} />
+						<Textbox inputId="total-pages" bind:value={totalPagesConfig} />
 					</div>
 					<div class="config-group">
 						<label for="max-buttons">Max Page Buttons:</label>
-						<Textbox bind:value={maxButtonsConfig} />
+						<Textbox inputId="max-buttons" bind:value={maxButtonsConfig} />
 					</div>
 					<div class="config-group">
 						<label for="start-page">Starting Page:</label>
-						<Textbox bind:value={configPage} />
+						<Textbox inputId="start-page" bind:value={configPage} />
 					</div>
 				</div>
 
@@ -221,6 +224,7 @@
 							totalPages={Number(totalPagesConfig)}
 							maxPageButtons={Number(maxButtonsConfig)}
 							onPageChange={(page) => handlePageChange('Configuration Demo', page)}
+							ariaLabel="Configuration demo pages"
 						/>
 					</div>
 					<div class="config-info">
@@ -248,7 +252,7 @@
 					/>
 				</div>
 				<div class="jump-controls">
-					<Textbox bind:value={jumpPageInput} placeholder="Page #" />
+					<Textbox bind:value={jumpPageInput} placeholder="Page #" aria-label="Jump to page" />
 					<Button
 						variant="secondary"
 						onclick={() => jumpToPage(jumpPageInput)}
@@ -305,6 +309,7 @@
 					totalPages={totalUserPages}
 					onPageChange={handleDataTablePageChange}
 					maxPageButtons={10}
+					ariaLabel="User table pages"
 				/>
 			</div>
 		</div>
@@ -353,6 +358,7 @@
 					bind:selectedPage={searchResultsPage}
 					totalPages={totalProductPages}
 					onPageChange={handleSearchPageChange}
+					ariaLabel="Product catalog pages"
 				/>
 			</div>
 		</div>

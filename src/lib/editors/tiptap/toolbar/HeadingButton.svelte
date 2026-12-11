@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Editor } from '@tiptap/core';
-	import ToolbarButton from './ToolbarButton.svelte';
+	import ToolbarButton, { trackEditor } from './ToolbarButton.svelte';
 	import { iconH1, iconH2, iconH3, iconH4, iconH5, iconH6 } from '#lib/icon/index.js';
 
 	interface Props {
@@ -25,6 +25,6 @@
 <ToolbarButton
 	{icon}
 	title="Heading {level}"
-	active={editor.isActive('heading', { level })}
+	pressed={trackEditor(editor).isActive('heading', { level })}
 	onclick={() => editor.chain().focus().toggleHeading({ level }).run()}
 />

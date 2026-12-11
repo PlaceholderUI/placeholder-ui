@@ -6,6 +6,7 @@
 	let basicValue = 50;
 	let customRangeValue = 25;
 	let stepValue = 50;
+	let zoomValue = 100;
 
 	// With value display
 	let volumeValue = 70;
@@ -58,12 +59,22 @@
 				<Slider label="Basic Slider" hideValue bind:value={basicValue} />
 				<Slider label="Custom Range (0-50)" bind:value={customRangeValue} min={0} max={50} />
 				<Slider label="With Step (10)" bind:value={stepValue} min={0} max={100} step={10} />
+				<!-- No visible label: ariaLabel names the slider for screen readers -->
+				<Slider
+					ariaLabel="Zoom"
+					bind:value={zoomValue}
+					min={50}
+					max={200}
+					step={10}
+					formatValue={formatPercent}
+				/>
 			</div>
 			<div class="slider-info">
 				<strong>Current Values:</strong>
 				<p>Basic: {basicValue}</p>
 				<p>Custom Range: {customRangeValue}</p>
 				<p>Step: {stepValue}</p>
+				<p>Zoom (no visible label): {zoomValue}%</p>
 			</div>
 		</div>
 	</Paper>
@@ -177,7 +188,11 @@
 					<strong>Value display:</strong> Optional inline value display with custom formatting
 				</li>
 				<li><strong>Theme support:</strong> Accent color adapts to light/dark mode</li>
-				<li><strong>Accessibility:</strong> Keyboard navigation with arrow keys</li>
+				<li>
+					<strong>Accessibility:</strong> Keyboard navigation with arrow keys; formatted values are
+					announced via <code>aria-valuetext</code>; <code>ariaLabel</code> names a slider without a
+					visible label; errors are linked with <code>aria-describedby</code>
+				</li>
 				<li><strong>Visual feedback:</strong> Filled track shows current position</li>
 				<li><strong>Error states:</strong> Support for validation error display</li>
 				<li><strong>Disabled states:</strong> Properly styled disabled state</li>

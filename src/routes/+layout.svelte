@@ -137,7 +137,7 @@
 	);
 </script>
 
-<AppShell>
+<AppShell mainId="page-content">
 	<div class="navbar-wrapper">
 		<Navbar
 			{appNav}
@@ -177,11 +177,11 @@
 			mobileTitle="Components"
 			mobileDrawerPosition="right"
 		/>
-		<div id="page-content" class="container px-3 pb-12">
+		<main id="page-content" class="container px-3 pb-12">
 			<div class="mt-3 mb-4">
 				{@render children?.()}
 			</div>
-		</div>
+		</main>
 	</div>
 </AppShell>
 

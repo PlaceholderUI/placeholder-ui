@@ -117,7 +117,13 @@
 		<ul class="feature-list">
 			<li><strong>Two-click selection:</strong> First click sets start, second sets end</li>
 			<li>
-				<strong>Hover preview:</strong> Hover over dates to preview the range before confirming
+				<strong>Hover preview:</strong> Hover over (or move focus to) dates to preview the range before
+				confirming
+			</li>
+			<li>
+				<strong>Keyboard:</strong> Enter or Space opens the calendar on the selected day or today; arrow
+				keys move by day and week, Home / End to the week's start / end, Page Up / Page Down change month
+				(with Shift, year); Escape or tabbing away closes it
 			</li>
 			<li><strong>Range highlight:</strong> Selected range shown with a background color strip</li>
 			<li><strong>Auto-swap:</strong> Selecting an end before start automatically swaps them</li>

@@ -109,7 +109,7 @@
 
 	<Paper title="Compact (hideInput)">
 		<div class="form-grid">
-			<ColorPicker label="Accent" bind:value={compact} hideInput format="rgb" />
+			<ColorPicker label="Badge colour" bind:value={compact} hideInput format="rgb" />
 			<div class="info">
 				<strong>Selected:</strong>
 				<p>Raw: {compact}</p>
@@ -167,6 +167,10 @@
 					<strong>Saturation/brightness area:</strong> Drag or use arrow keys (hold Shift for larger steps)
 				</li>
 				<li><strong>Hue and opacity sliders:</strong> Keyboard accessible with Home/End support</li>
+				<li>
+					<strong>Keyboard:</strong> Opening the picker moves focus to the saturation/brightness area;
+					Escape closes it and returns focus to the button that opened it
+				</li>
 				<li>
 					<strong>Text entry:</strong> Accepts #rgb, #rrggbb, #rrggbbaa, rgb(), rgba(), hsl() and hsla()
 				</li>

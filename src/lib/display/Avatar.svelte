@@ -4,7 +4,11 @@
 	export interface AvatarProps {
 		/** Image source URL */
 		src: string;
-		/** Alt text for the image */
+		/**
+		 * Alt text for the image. Also names the initials / icon / `?` fallbacks (exposed as
+		 * `role="img"`) and, when `ariaLabel` is not set, a clickable or linked avatar.
+		 * Leave empty for a purely decorative avatar.
+		 */
 		alt?: string;
 		/** Size of the avatar in rem */
 		size?: number;
@@ -22,6 +26,11 @@
 		shape?: 'circle' | 'rounded' | 'square';
 		/** Click event handler */
 		onClick?: () => void;
+		/**
+		 * Accessible name for the button (`onClick`) or link (`href`), e.g. "Open Jane Doe's profile".
+		 * Falls back to `alt`, then to the initials.
+		 */
+		ariaLabel?: string;
 	}
 
 	let {
@@ -34,8 +43,30 @@
 		href,
 		backgroundColor,
 		shape = 'circle',
-		onClick
+		onClick,
+		ariaLabel
 	}: AvatarProps = $props();
+
+	/** Name of the fallback (initials / icon / `?`); without one the fallback is decorative */
+	const fallbackName = $derived(alt || initials || undefined);
+	/** Name of the button or link; when unset, its content (the image or fallback) names it */
+	const interactiveName = $derived(ariaLabel || alt || undefined);
+
+	let element = $state<HTMLElement>();
+	// A clickable or linked avatar is named only by its image alt, else by its initials or nothing.
+	// import.meta.env.DEV (Vite) rather than $app/environment, which SvelteKit 3 renamed
+	let warned = false;
+	$effect(() => {
+		if (!import.meta.env.DEV || warned) return;
+		if (!(onClick || href) || interactiveName) return;
+		warned = true;
+		console.warn(
+			'Avatar: clickable or linked avatar has no accessible name' +
+				(initials ? ` other than its initials ("${initials}")` : '') +
+				'. Pass `ariaLabel` (or `alt`).',
+			element
+		);
+	});
 
 	let imgExists = $state(true);
 	const sizeText = $derived(size ? `${size}rem` : '');
@@ -59,40 +90,46 @@
 	{:else if initials}
 		<div
 			class="avatar {shape}"
+			role={fallbackName ? 'img' : undefined}
+			aria-label={fallbackName}
 			style="font-size: {initialsSizeText}; width: {sizeText}; height: {sizeText}; {backgroundColor
 				? `background-color: ${backgroundColor};`
 				: ''}"
 		>
-			{initials}
+			<span aria-hidden="true">{initials}</span>
 		</div>
 	{:else if fallBackSvg}
 		<div
 			class="avatar {shape}"
+			role={fallbackName ? 'img' : undefined}
+			aria-label={fallbackName}
 			style="width: {sizeText}; height: {sizeText}; {backgroundColor
 				? `background-color: ${backgroundColor};`
 				: ''}"
 		>
-			<Icon svg={fallBackSvg} size={svgSizeText} />
+			<Icon svg={fallBackSvg} size={svgSizeText} label="" />
 		</div>
 	{:else}
 		<div
 			class="avatar {shape}"
+			role={fallbackName ? 'img' : undefined}
+			aria-label={fallbackName}
 			style="width: {sizeText}; height: {sizeText}; background-color: {backgroundColor
 				? backgroundColor
 				: '#ccc'};"
 		>
-			?
+			<span aria-hidden="true">?</span>
 		</div>
 	{/if}
 {/snippet}
 
 <div class="avatar-container {classes}">
 	{#if onClick}
-		<button type="button" onclick={onClick}>
+		<button type="button" onclick={onClick} aria-label={interactiveName} bind:this={element}>
 			{@render img()}
 		</button>
 	{:else if href}
-		<a {href}>
+		<a {href} aria-label={interactiveName} bind:this={element}>
 			{@render img()}
 		</a>
 	{:else}

@@ -147,9 +147,20 @@
 					<strong>Weekend styling:</strong> Weekends (Saturday/Sunday) are colored differently
 				</li>
 				<li><strong>Month navigation:</strong> Use arrow buttons to navigate between months</li>
-				<li><strong>Click outside to close:</strong> Calendar closes when clicking outside</li>
+				<li>
+					<strong>Closing:</strong> Calendar closes on Escape (focus returns to the input), when clicking
+					outside, or when tabbing out of the picker
+				</li>
 				<li><strong>Theme support:</strong> Colors adapt to light/dark mode</li>
-				<li><strong>Accessible:</strong> Supports keyboard navigation and screen readers</li>
+				<li>
+					<strong>Keyboard:</strong> Arrow Down in the input moves into the calendar. Only one day is
+					a Tab stop; arrow keys move by day and week, Home/End go to the start/end of the week, Page
+					Up/Down change month and Shift+Page Up/Down change year. Enter or Space picks the day
+				</li>
+				<li>
+					<strong>Screen readers:</strong> The input announces its calendar popup, days are read as full
+					dates with today and the selected day marked, and month changes are announced
+				</li>
 				<li><strong>Date restrictions:</strong> Set minimum and maximum selectable dates</li>
 				<li><strong>Visual feedback:</strong> Disabled dates are grayed out and unclickable</li>
 			</ul>

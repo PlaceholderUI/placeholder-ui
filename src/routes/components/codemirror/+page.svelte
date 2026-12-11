@@ -3,6 +3,8 @@
 	import { Button, CodeMirror, Paper, Select, Textbox, codeLanguages } from '#lib/index.js';
 	import Switch from '#lib/form/Switch.svelte';
 
+	const uid = $props.id();
+
 	const samples: Record<string, string> = {
 		powershell: `<#
 .SYNOPSIS
@@ -186,37 +188,54 @@ console.log(message);`);
 <p class="lead">A modern code editor component powered by CodeMirror 6</p>
 
 <Paper>
-	<h2>JavaScript Editor</h2>
-	<CodeMirror bind:value={jsCode} language="javascript" lineNumbers={false} height="200px" />
+	<h2 id="{uid}-js">JavaScript Editor</h2>
+	<CodeMirror
+		bind:value={jsCode}
+		language="javascript"
+		lineNumbers={false}
+		height="200px"
+		ariaLabelledby="{uid}-js"
+	/>
 
 	<h3 class="mt-4">Current Value:</h3>
 	<pre class="code-preview p-3 rounded"><code>{jsCode}</code></pre>
 </Paper>
 
 <Paper>
-	<h2>HTML Editor</h2>
-	<CodeMirror bind:value={htmlCode} language="html" height="250px" />
+	<h2 id="{uid}-html">HTML Editor</h2>
+	<CodeMirror bind:value={htmlCode} language="html" height="250px" ariaLabelledby="{uid}-html" />
 </Paper>
 
 <Paper>
-	<h2>CSS Editor</h2>
-	<CodeMirror bind:value={cssCode} language="css" height="250px" />
+	<h2 id="{uid}-css">CSS Editor</h2>
+	<CodeMirror bind:value={cssCode} language="css" height="250px" ariaLabelledby="{uid}-css" />
 </Paper>
 
 <Paper>
-	<h2>JSON Editor</h2>
-	<CodeMirror bind:value={jsonCode} language="json" height="150px" />
+	<h2 id="{uid}-json">JSON Editor</h2>
+	<CodeMirror bind:value={jsonCode} language="json" height="150px" ariaLabelledby="{uid}-json" />
 </Paper>
 
 <Paper>
-	<h2>Markdown Editor</h2>
-	<CodeMirror bind:value={markdownCode} language="markdown" height="300px" />
+	<h2 id="{uid}-markdown">Markdown Editor</h2>
+	<CodeMirror
+		bind:value={markdownCode}
+		language="markdown"
+		height="300px"
+		ariaLabelledby="{uid}-markdown"
+	/>
 </Paper>
 
 <Paper>
-	<h2>Read-Only Editor</h2>
+	<h2 id="{uid}-readonly">Read-Only Editor</h2>
 	<p>This editor is read-only and cannot be edited.</p>
-	<CodeMirror value={readOnlyCode} language="javascript" readOnly={true} height="100px" />
+	<CodeMirror
+		value={readOnlyCode}
+		language="javascript"
+		readOnly={true}
+		height="100px"
+		ariaLabelledby="{uid}-readonly"
+	/>
 </Paper>
 
 <Paper>
@@ -225,10 +244,17 @@ console.log(message);`);
 		Set <code>copyButton</code> to show a button that copies the editor contents to the clipboard. It
 		swaps to a checkmark for two seconds after a successful copy.
 	</p>
-	<CodeMirror bind:value={copyCode} language="javascript" copyButton height="180px" />
-
-	<h3 class="mt-4">Read-only snippet with copy</h3>
 	<CodeMirror
+		bind:value={copyCode}
+		language="javascript"
+		copyButton
+		height="180px"
+		ariaLabel="Config snippet"
+	/>
+
+	<h3 class="mt-4" id="{uid}-snippet">Read-only snippet with copy</h3>
+	<CodeMirror
+		ariaLabelledby="{uid}-snippet"
 		value={readOnlyCode}
 		language="javascript"
 		copyButton
@@ -243,8 +269,14 @@ console.log(message);`);
 </Paper>
 
 <Paper>
-	<h2>Dark Theme Editor</h2>
-	<CodeMirror bind:value={jsCode} language="javascript" theme="dark" height="200px" />
+	<h2 id="{uid}-dark">Dark Theme Editor</h2>
+	<CodeMirror
+		bind:value={jsCode}
+		language="javascript"
+		theme="dark"
+		height="200px"
+		ariaLabelledby="{uid}-dark"
+	/>
 </Paper>
 
 <Paper>
@@ -270,6 +302,7 @@ console.log(message);`);
 		readOnly
 		copyButton
 		height="16rem"
+		ariaLabel="Code sample"
 	/>
 	<p class="mt-2 mb-0">
 		<small>
@@ -329,6 +362,7 @@ console.log(message);`);
   bind:value={code}
   language="javascript"
   height="300px"
+  ariaLabel="Script"
 />
 
 <!-- Languages: any id or alias in codeLanguages -->
@@ -354,7 +388,13 @@ console.log(message);`);
 		<li><code>follow</code> - Keep the last line in view as the value grows (default: false)</li>
 		<li><code>markedLines</code> - Line numbers to highlight, as shown</li>
 		<li><code>placeholder</code> - Text shown while the editor is empty</li>
-		<li><code>ariaLabel</code> - Accessible name for the editor</li>
+		<li>
+			<code>ariaLabel</code> - Accessible name for the editor. Give this or
+			<code>ariaLabelledby</code>, or screen readers announce an unnamed text box
+		</li>
+		<li>
+			<code>ariaLabelledby</code> - Id of a visible element, such as a heading, that names the editor
+		</li>
 		<li><code>extensions</code> - Extra CodeMirror extensions; changes apply live</li>
 		<li><code>copyButton</code> - Show a copy-to-clipboard button (default: false)</li>
 		<li><code>height</code> - Editor height (default: '31.25rem')</li>

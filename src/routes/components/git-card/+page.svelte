@@ -301,6 +301,10 @@
 			<ul>
 				<li><code>git</code> - GitEmployee object with fullName, emplid, upn, and jobTitle</li>
 				<li><code>imgSrc</code> - URL string for the employee's profile image</li>
+				<li>
+					<code>chatHref</code>, <code>emailHref</code>, <code>profileHref</code> - functions that build
+					the action links from the employee
+				</li>
 			</ul>
 
 			<h4>GitEmployee Interface</h4>
@@ -320,7 +324,10 @@
 				<li>
 					<strong>Grid layouts:</strong> Use consistent spacing when displaying multiple cards
 				</li>
-				<li><strong>Accessibility:</strong> Provide alt text for profile images</li>
+				<li>
+					<strong>Accessibility:</strong> The photo is decorative (the name is shown beside it), and each
+					action link is named after the employee, e.g. "Email Sarah Johnson", with a matching tooltip
+				</li>
 				<li><strong>Responsive design:</strong> Cards work best in flexible grid layouts</li>
 			</ul>
 

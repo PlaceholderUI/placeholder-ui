@@ -38,6 +38,7 @@
 	import { iconArrowDown, iconCopy, iconCheck } from '../icon/index.js';
 	import { resolveCodeLanguage, type CodeLanguageId } from './codemirror/languages.js';
 	import { libraryTheme } from './codemirror/theme.js';
+	import { announce } from '../util/Announce.js';
 
 	export interface CodeMirrorProps {
 		/** Editor content value (bindable). A new value that extends the current one is
@@ -65,8 +66,12 @@
 		markedLines?: number[];
 		/** Text shown while the editor is empty */
 		placeholder?: string;
-		/** Accessible name for the editor */
+		/** Accessible name for the editor. Give this or `ariaLabelledby`: without either the
+		 * editor is an unnamed text box to screen readers. */
 		ariaLabel?: string;
+		/** Id (or space-separated ids) of the element(s) that name the editor, such as a visible
+		 * heading or label. Takes precedence over `ariaLabel`. */
+		ariaLabelledby?: string;
 		/** Extra CodeMirror extensions, added after the built-in ones; changes apply live */
 		extensions?: Extension[];
 		/** Show a button that copies the editor contents to the clipboard */
@@ -93,6 +98,7 @@
 		markedLines = [],
 		placeholder = '',
 		ariaLabel = '',
+		ariaLabelledby = '',
 		extensions = [],
 		copyButton = false,
 		class: className = '',
@@ -177,10 +183,24 @@
 		});
 	}
 
-	const getAttributesExtension = (text: string, label: string): Extension => [
+	const getAttributesExtension = (text: string, label: string, labelledby: string): Extension => [
 		text ? placeholderText(text) : [],
-		label ? EditorView.contentAttributes.of({ 'aria-label': label }) : []
+		label ? EditorView.contentAttributes.of({ 'aria-label': label }) : [],
+		labelledby ? EditorView.contentAttributes.of({ 'aria-labelledby': labelledby }) : []
 	];
+
+	// CodeMirror gives the content role="textbox", which needs a name of its own.
+	// import.meta.env.DEV (Vite) rather than $app/environment, which SvelteKit 3 renamed
+	let warned = false;
+	$effect(() => {
+		if (!import.meta.env.DEV || warned || !view) return;
+		if (ariaLabel || ariaLabelledby) return;
+		warned = true;
+		console.warn(
+			'CodeMirror: the editor has no accessible name. Pass `ariaLabel` or `ariaLabelledby`.',
+			editorContainer
+		);
+	});
 
 	function onScroll() {
 		if (!view) return;
@@ -199,7 +219,7 @@
 			themeCompartment.of(getThemeExtension()),
 			readOnlyCompartment.of(EditorState.readOnly.of(readOnly)),
 			marksCompartment.of(getMarksExtension(markedLines, firstLineNumber)),
-			attributesCompartment.of(getAttributesExtension(placeholder, ariaLabel)),
+			attributesCompartment.of(getAttributesExtension(placeholder, ariaLabel, ariaLabelledby)),
 			// Always add update listener to sync bindable value
 			EditorView.updateListener.of((update) => {
 				if (update.docChanged) {
@@ -240,6 +260,8 @@
 			copied = true;
 			clearTimeout(copiedTimeout);
 			copiedTimeout = setTimeout(() => (copied = false), 2000);
+			// The icon and label swap is not read out on a focused button, so say it.
+			announce('Copied to clipboard');
 			onCopy?.(text);
 		} catch (err) {
 			console.error('CodeMirror: failed to copy to clipboard', err);
@@ -280,7 +302,9 @@
 			effects: [
 				readOnlyCompartment.reconfigure(EditorState.readOnly.of(readOnly)),
 				wrapCompartment.reconfigure(wrap ? EditorView.lineWrapping : []),
-				attributesCompartment.reconfigure(getAttributesExtension(placeholder, ariaLabel))
+				attributesCompartment.reconfigure(
+					getAttributesExtension(placeholder, ariaLabel, ariaLabelledby)
+				)
 			]
 		});
 	});

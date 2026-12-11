@@ -4,7 +4,6 @@
 	import ActionIcon from '#lib/ui/ActionIcon.svelte';
 	import Badge from '#lib/ui/Badge.svelte';
 	import Loader from '#lib/ui/Loader.svelte';
-	import Tooltip from '#lib/ui/Tooltip.svelte';
 	import SegmentedControl from '#lib/form/SegmentedControl.svelte';
 	import { iconEdit, iconTrash, iconPlus, iconInfoCircle } from '#lib/icon/index.js';
 
@@ -35,26 +34,27 @@
 </div>
 
 <div class="vstack">
-	<Paper title="Basic Paper">
+	<Paper title="Basic Paper" headingLevel={2}>
 		<p>Use Paper to group related UI with a title and optional actions.</p>
 		<Button onclick={inc}>Click me</Button>
 		<Badge variant="auto-outline">Clicks: {clicks}</Badge>
 	</Paper>
 
-	<Paper title="With Actions" containerClass="max-w-3xl" onTitleClick={inc}>
+	<Paper title="With Actions" containerClass="max-w-3xl" onTitleClick={inc} headingLevel={2}>
 		{#snippet buttons()}
-			<Tooltip text="Create">
-				<ActionIcon svg={iconPlus} variant="primary-subtle" />
-			</Tooltip>
-			<Tooltip text="Edit">
-				<ActionIcon svg={iconEdit} variant="secondary-subtle" />
-			</Tooltip>
-			<Tooltip text="Delete">
-				<ActionIcon svg={iconTrash} variant="danger-subtle" />
-			</Tooltip>
+			<ActionIcon svg={iconPlus} variant="primary-subtle" tooltip="Create" />
+			<ActionIcon svg={iconEdit} variant="secondary-subtle" tooltip="Edit" />
+			<ActionIcon svg={iconTrash} variant="danger-subtle" tooltip="Delete" />
 		{/snippet}
 		<p>Actions are provided via the <code>buttons</code> snippet.</p>
-		<p>Click the title to increment the counter above.</p>
+		<p>
+			With <code>onTitleClick</code> the title becomes a button: click it, or Tab to it and press Enter
+			or Space, to increment the counter above. Clicks on the action buttons don't trigger it.
+		</p>
+		<p>
+			<code>headingLevel</code> (2–6) exposes the title as a heading so screen reader users can jump to
+			it. It is off by default so Papers don't change the page outline unless asked.
+		</p>
 	</Paper>
 
 	<Paper title="No Padding" noPadding>
@@ -120,6 +120,7 @@
 				</div>
 				<SegmentedControl
 					size="lg"
+					ariaLabel="Scroll mode"
 					bind:value={scrollMode}
 					options={[
 						{ label: 'Page', value: 'page' },
@@ -135,6 +136,7 @@
 				</div>
 				<SegmentedControl
 					size="lg"
+					ariaLabel="Page spread"
 					bind:value={pageSpread}
 					options={[
 						{ label: 'None', value: 'none' },

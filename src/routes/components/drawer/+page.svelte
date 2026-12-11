@@ -114,7 +114,17 @@
 			title: 'File Actions',
 			items: [
 				{ label: 'Download File', iconSvg: iconDownload },
-				{ label: 'Copy Link', iconSvg: iconCopy },
+				{
+					label: 'Copy Link',
+					iconSvg: iconCopy,
+					actions: [
+						{
+							label: 'Open in new tab',
+							iconSvg: iconSquareArrowRight,
+							onclick: (item) => addToLog(`Action: open ${item.label} in new tab`)
+						}
+					]
+				},
 				{ label: 'Edit', iconSvg: iconEdit },
 				{ label: 'Delete', iconSvg: iconTrash }
 			]
@@ -147,6 +157,8 @@
 					svg={iconHamburger}
 					variant="secondary-subtle"
 					size="1.5rem"
+					ariaLabel="Open navigation"
+					aria-haspopup="dialog"
 					onclick={() => (navigationDrawer = true)}
 				/>
 				<Button onclick={() => (navigationDrawer = true)}>Open Navigation</Button>
@@ -166,7 +178,8 @@
 	<Paper title="Right Side Drawer">
 		<div class="demo-section">
 			<p class="description">
-				Drawer that slides from the right using <code>position="right"</code>.
+				Drawer that slides from the right using <code>position="right"</code>. It uses a custom
+				<code>header</code> snippet, so <code>ariaLabel</code> gives the dialog its name.
 			</p>
 			<Button variant="secondary" onclick={() => (rightDrawer = true)}>Open from Right</Button>
 		</div>
@@ -233,7 +246,15 @@
 				<li><strong>Custom content:</strong> Use children snippet for custom layouts</li>
 				<li><strong>Header/Footer:</strong> Optional header and footer snippets</li>
 				<li><strong>Body scroll lock:</strong> Prevents background scrolling when open</li>
-				<li><strong>Keyboard support:</strong> Close with ESC key</li>
+				<li>
+					<strong>Keyboard support:</strong> Close with ESC key. Focus moves into the drawer on open,
+					the page behind is inert while it is open, and focus returns to the trigger on close
+				</li>
+				<li>
+					<strong>Accessible names:</strong> The dialog is named by <code>title</code> (or
+					<code>ariaLabel</code>); <code>closeLabel</code>, <code>navLabel</code> and
+					<code>bottomNavLabel</code> name the close button and navigation landmarks
+				</li>
 				<li><strong>Click outside:</strong> Close by clicking backdrop</li>
 				<li><strong>Responsive:</strong> Auto-close on large screens option</li>
 				<li><strong>Theming:</strong> Full light/dark mode support matching Sidenav</li>
@@ -265,6 +286,8 @@
 	bind:open={rightDrawer}
 	position="right"
 	width="280px"
+	ariaLabel="File actions for document.pdf"
+	navLabel="File actions"
 	sections={fileActionsSections}
 	onItemClick={handleItemClick}
 >

@@ -43,6 +43,17 @@
 		onItemClick?: (item: SidenavItem) => void;
 		/** When item action buttons are shown: on hover/focus or always visible */
 		actionsVisible?: 'hover' | 'always';
+		/**
+		 * Accessible name for the drawer dialog. Without it the dialog is named by `title`, or by
+		 * the `header` snippet's text when there is no title.
+		 */
+		ariaLabel?: string;
+		/** Accessible name for the close button */
+		closeLabel?: string;
+		/** Accessible name for the navigation landmark that holds `sections` */
+		navLabel?: string;
+		/** Accessible name for the navigation landmark that holds `bottomSections` */
+		bottomNavLabel?: string;
 	}
 
 	let {
@@ -62,8 +73,24 @@
 		children,
 		onclose,
 		onItemClick,
-		actionsVisible = 'hover'
+		actionsVisible = 'hover',
+		ariaLabel = undefined,
+		closeLabel = 'Close drawer',
+		navLabel = 'Main',
+		bottomNavLabel = 'Secondary'
 	}: DrawerProps = $props();
+
+	const uid = $props.id();
+	const titleId = `${uid}-title`;
+	const headerId = `${uid}-header`;
+
+	let drawerEl = $state<HTMLDivElement>();
+
+	/** aria-label wins; else the visible title; else the header snippet's text */
+	const labelledBy = $derived(
+		ariaLabel ? undefined : header ? (title ? undefined : headerId) : title ? titleId : undefined
+	);
+	const dialogLabel = $derived(ariaLabel || (header && title ? title : undefined));
 
 	let expandedSections: Set<string> = $state(new Set());
 
@@ -79,10 +106,72 @@
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
-		if (open && closeOnEscape && e.key === 'Escape') {
-			close();
-		}
+		// A nested popup (menu, select, ...) that handled Escape itself marks the event
+		if (!open || !closeOnEscape || e.key !== 'Escape' || e.defaultPrevented) return;
+		// A visible Tooltip inside the drawer closes on this Escape with its own window listener,
+		// which is registered after this one: leave the key to it so only the tooltip closes
+		if (drawerEl?.querySelector('[role="tooltip"]:not([data-closing])')) return;
+		e.preventDefault();
+		close();
 	}
+
+	/** Live regions stay outside `inert` so announcements still reach assistive tech */
+	const KEEP_LIVE = '[aria-live],[role="status"],[role="alert"],[data-ui-announcer]';
+
+	/**
+	 * Makes `el` inert, or, when it holds a live region (e.g. the Toaster host around its
+	 * `aria-live` section), only the parts of it that don't, so toasts stay announced and usable.
+	 */
+	function inertBranch(el: Element, changed: HTMLElement[]) {
+		if (!(el instanceof HTMLElement) || el.inert || el.matches(KEEP_LIVE)) return;
+		if (el.querySelector(KEEP_LIVE)) {
+			for (const child of el.children) inertBranch(child, changed);
+			return;
+		}
+		el.inert = true;
+		changed.push(el);
+	}
+
+	/**
+	 * Makes everything outside the drawer (and its backdrop) inert: every sibling of the drawer
+	 * and of each of its ancestors up to <body>. Returns the elements that were changed.
+	 */
+	function inertOutside(node: HTMLElement): HTMLElement[] {
+		const changed: HTMLElement[] = [];
+		// The backdrop is rendered right before the drawer and must keep taking clicks
+		const backdrop = node.previousElementSibling;
+		for (let el: HTMLElement | null = node; el && el !== document.body; el = el.parentElement) {
+			const parent: HTMLElement | null = el.parentElement;
+			if (!parent) break;
+			for (const sibling of parent.children) {
+				if (
+					sibling === el ||
+					(sibling === backdrop && sibling.classList.contains('drawer-backdrop'))
+				)
+					continue;
+				inertBranch(sibling, changed);
+			}
+		}
+		return changed;
+	}
+
+	// Modal behaviour: move focus in, make the page behind inert, restore focus on close
+	$effect(() => {
+		if (!open || !drawerEl) return;
+		const node = drawerEl;
+		const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		const changed = inertOutside(node);
+		if (!node.contains(document.activeElement)) node.focus({ preventScroll: true });
+
+		return () => {
+			for (const el of changed) el.inert = false;
+			const active = document.activeElement;
+			// Only take focus back when it is still in the drawer (or was dropped on <body>)
+			if (previous?.isConnected && (!active || active === document.body || node.contains(active))) {
+				previous.focus({ preventScroll: true });
+			}
+		};
+	});
 
 	function handleWindowResize() {
 		if (
@@ -151,12 +240,13 @@
 {#snippet itemActions(item: SidenavItem)}
 	{#if item.actions && item.actions.length > 0}
 		<span class="nav-actions" class:always={actionsVisible === 'always'}>
-			{#each item.actions as action}
+			{#each item.actions as action, index}
 				<ActionIcon
 					svg={action.iconSvg}
 					size="0.875rem"
 					variant={action.variant ?? 'secondary-subtle'}
 					tooltip={action.label}
+					ariaLabel={action.label ? undefined : `Action ${index + 1} for ${item.label}`}
 					onclick={(e) => handleActionClick(action, item, e)}
 				/>
 			{/each}
@@ -164,19 +254,22 @@
 	{/if}
 {/snippet}
 
-{#snippet sectionList(sects: SidenavSection[])}
-	{#each sects as section}
+{#snippet sectionList(sects: SidenavSection[], key: string)}
+	{#each sects as section, sectionIndex}
 		{#if section.title}
 			<div class="section-title">{section.title}</div>
 		{/if}
 		<ul class="nav-list">
-			{#each section.items as item}
+			{#each section.items as item, itemIndex}
+				{@const subListId = `${uid}-${key}-${sectionIndex}-${itemIndex}-items`}
+				{@const hasChildren = !!item.items && item.items.length > 0}
 				<li class="nav-item">
 					<div class="nav-item-row" class:active={item.active}>
 						{#if item.href && !(item.items && item.items.length > 0)}
 							<Link
 								href={item.href}
 								class="nav-link {item.active ? 'active' : ''}"
+								ariaCurrent={item.active ? 'page' : undefined}
 								onclick={() => handleLinkClick(item)}
 							>
 								{#if item.iconSvg}
@@ -189,7 +282,10 @@
 								type="button"
 								class="nav-link"
 								class:active={item.active}
-								class:has-children={item.items && item.items.length > 0}
+								class:has-children={hasChildren}
+								aria-current={item.active ? 'true' : undefined}
+								aria-expanded={hasChildren ? isExpanded(item.label) : undefined}
+								aria-controls={hasChildren && isExpanded(item.label) ? subListId : undefined}
 								onclick={(e) => handleItemClick(item, e)}
 							>
 								{#if item.iconSvg}
@@ -208,7 +304,7 @@
 						{@render itemActions(item)}
 					</div>
 					{#if item.items && item.items.length > 0 && isExpanded(item.label)}
-						<ul class="sub-nav-list" transition:slide={{ duration: 200 }}>
+						<ul class="sub-nav-list" id={subListId} transition:slide={{ duration: 200 }}>
 							{#each item.items as subItem}
 								<li class="sub-nav-item">
 									<div class="nav-item-row" class:active={subItem.active}>
@@ -216,6 +312,7 @@
 											<Link
 												href={subItem.href}
 												class="sub-nav-link {subItem.active ? 'active' : ''}"
+												ariaCurrent={subItem.active ? 'page' : undefined}
 												onclick={() => handleLinkClick(subItem)}
 											>
 												{#if subItem.iconSvg}
@@ -228,6 +325,7 @@
 												type="button"
 												class="sub-nav-link"
 												class:active={subItem.active}
+												aria-current={subItem.active ? 'true' : undefined}
 												onclick={() => handleLinkClick(subItem)}
 											>
 												{#if subItem.iconSvg}
@@ -251,41 +349,45 @@
 <svelte:window onresize={handleWindowResize} onkeydown={handleKeydown} />
 
 {#if open}
-	<!-- Backdrop -->
+	<!-- Backdrop: pointer-only; keyboard users have the close button and Escape -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div
 		class="drawer-backdrop"
 		transition:fade={{ duration: 200 }}
 		onclick={handleBackdropClick}
-		onkeydown={(e) => e.key === 'Enter' && handleBackdropClick()}
-		role="button"
-		tabindex="-1"
-		aria-label="Close drawer"
+		aria-hidden="true"
 	></div>
 
-	<!-- Drawer -->
+	<!-- Drawer (Escape is handled on the window, so the dialog needs no key handler of its own) -->
+	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<div
 		class="drawer {className}"
 		class:drawer-left={position === 'left'}
 		class:drawer-right={position === 'right'}
 		style="--drawer-width: {width};"
 		transition:fly={{ x: flyDirection, duration: 250, opacity: 1 }}
+		bind:this={drawerEl}
 		onclick={(e) => e.stopPropagation()}
-		onkeydown={(e) => e.stopPropagation()}
 		role="dialog"
 		aria-modal="true"
+		aria-label={dialogLabel}
+		aria-labelledby={labelledBy}
 		tabindex="-1"
 	>
 		<!-- Header (always shown for close button) -->
 		<div class="drawer-header">
 			{#if header}
-				{@render header()}
+				<div class="drawer-header-content" id={headerId}>
+					{@render header()}
+				</div>
 			{:else if title}
-				<h2 class="drawer-title">{title}</h2>
+				<h2 class="drawer-title" id={titleId}>{title}</h2>
 			{/if}
 			<ActionIcon
 				svg={iconX}
 				size="1.25rem"
 				variant="secondary-subtle"
+				ariaLabel={closeLabel}
 				onclick={close}
 				class="drawer-close-btn"
 			/>
@@ -295,8 +397,8 @@
 		<div class="drawer-content">
 			{#if hasNavContent}
 				<!-- Navigation sections -->
-				<nav class="drawer-nav">
-					{@render sectionList(sections)}
+				<nav class="drawer-nav" aria-label={navLabel}>
+					{@render sectionList(sections, 'main')}
 				</nav>
 			{:else if children}
 				{@render children()}
@@ -305,8 +407,8 @@
 
 		<!-- Bottom sections -->
 		{#if bottomSections.length > 0}
-			<nav class="drawer-bottom">
-				{@render sectionList(bottomSections)}
+			<nav class="drawer-bottom" aria-label={bottomNavLabel}>
+				{@render sectionList(bottomSections, 'bottom')}
 			</nav>
 		{/if}
 
@@ -339,6 +441,16 @@
 		border-right: 1px solid var(--border-color);
 		z-index: 1050;
 		overflow: hidden;
+	}
+
+	/* The drawer itself takes focus on open; its controls carry the visible focus rings */
+	.drawer:focus {
+		outline: none;
+	}
+
+	/* Wrapper only gives the header snippet an id to name the dialog by; no layout of its own */
+	.drawer-header-content {
+		display: contents;
 	}
 
 	.drawer-left {

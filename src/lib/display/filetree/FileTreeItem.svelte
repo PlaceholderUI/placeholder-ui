@@ -60,6 +60,14 @@
 		dragging?: boolean;
 		/** Notifies the tree when this row starts/ends dragging */
 		onDragState?: (dragging: boolean) => void;
+		/** 1-based position of this row among its siblings (`aria-posinset`) */
+		posinset?: number;
+		/** Number of siblings including this row (`aria-setsize`) */
+		setsize?: number;
+		/** Id of the node cut with Ctrl+X and waiting to be pasted; that row is dimmed */
+		cutId?: string;
+		/** Id of an element describing the row, e.g. keyboard move instructions (`aria-describedby`) */
+		describedby?: string;
 	}
 
 	let {
@@ -86,11 +94,32 @@
 		icons,
 		nodeIcon,
 		dragging = false,
-		onDragState
+		onDragState,
+		posinset,
+		setsize,
+		cutId,
+		describedby
 	}: Props = $props();
 
 	let dropZone = $state<DropZone>(null);
 	let hovered = $state(false);
+	/**
+	 * Keyboard focus is on the row or its actions: shows a `'hover'` action bar for keyboard
+	 * users. Focus from a mouse click doesn't count, and a click clears it, so for mouse users
+	 * the bar still hides on mouseleave. A key press inside the row turns it back on.
+	 */
+	let focusWithin = $state(false);
+
+	function isKeyboardFocus(target: EventTarget | null): boolean {
+		if (!(target instanceof Element)) return false;
+		try {
+			return target.matches(':focus-visible');
+		} catch {
+			// Browsers without :focus-visible: keep the bar for any focus
+			return true;
+		}
+	}
+	let checkEl = $state<HTMLElement>();
 	let hoverExpandTimer: ReturnType<typeof setTimeout> | null = null;
 
 	const showActions = $derived(
@@ -98,8 +127,14 @@
 			!dragging &&
 			(nodeActionsTrigger === 'always' ||
 				(nodeActionsTrigger === 'selected' && selectedId === node.id) ||
-				(nodeActionsTrigger === 'hover' && hovered))
+				(nodeActionsTrigger === 'hover' && (hovered || focusWithin)))
 	);
+
+	// The tree is a single Tab stop and Space on a row toggles its checkbox, so the checkbox
+	// itself stays out of the Tab order. It is still clickable and read by screen readers.
+	$effect(() => {
+		checkEl?.querySelector('input')?.setAttribute('tabindex', '-1');
+	});
 
 	const checkState = $derived(checkStates?.get(node.id) ?? 'unchecked');
 
@@ -157,18 +192,45 @@
 		class="ft-row-wrap"
 		class:selected={selectedId === node.id}
 		class:actions-beside={nodeActionsPlacement === 'beside'}
+		class:cut={cutId === node.id}
 		onmouseenter={() => (hovered = true)}
 		onmouseleave={() => (hovered = false)}
+		onfocusin={(e) => (focusWithin = isKeyboardFocus(e.target))}
+		onpointerdown={() => (focusWithin = false)}
+		onkeydown={(e) => {
+			// Runs after the tree's own key handling, which may already have moved focus away
+			const wrap = e.currentTarget;
+			focusWithin = wrap.contains(document.activeElement);
+		}}
+		onfocusout={(e) => {
+			const next = e.relatedTarget;
+			if (!(next instanceof Node && e.currentTarget.contains(next))) focusWithin = false;
+		}}
 	>
+		<!-- The tree (FileTree) owns tabindex (roving) and the keyboard handling of its rows.
+			 aria-selected is always explicit: without it, Chrome reports the focused row as selected. -->
 		<button
 			type="button"
 			class="ft-row"
+			role="treeitem"
+			data-ft-id={node.id}
+			aria-level={depth + 1}
+			aria-posinset={posinset}
+			aria-setsize={setsize}
+			aria-expanded={hasChildren ? expanded : undefined}
+			aria-selected={selectedId === node.id}
+			aria-checked={selectable
+				? checkState === 'indeterminate'
+					? 'mixed'
+					: checkState === 'checked'
+				: undefined}
+			aria-describedby={describedby || undefined}
 			class:drop-before={dropZone === 'before'}
 			class:drop-after={dropZone === 'after'}
 			class:drop-inside={dropZone === 'inside'}
 			onclick={() => {
 				onSelect?.(node);
-				// Expand on row click, but never collapse — collapsing is chevron-only.
+				// Expand on row click, but never collapse — collapse with the chevron or Left Arrow.
 				if (isFolder && collapsible && !expanded) onToggle?.(node);
 			}}
 			ondblclick={() => onDoubleClick?.(node)}
@@ -215,10 +277,12 @@
 					<span class="ft-indent-line"></span>
 				{/each}
 			</span>
+			<!-- Mouse shortcut only: the keyboard expands and collapses with Right and Left Arrow -->
 			<!-- svelte-ignore a11y_click_events_have_key_events -->
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<span
 				class="ft-chevron"
+				aria-hidden="true"
 				class:invisible={!canToggle}
 				class:open={expanded}
 				onclick={(e) => {
@@ -250,7 +314,7 @@
 
 		{#if selectable}
 			<!-- A sibling of the row button, since a checkbox can't be nested inside one -->
-			<span class="ft-check" class:dragging>
+			<span class="ft-check" class:dragging bind:this={checkEl}>
 				<Checkbox
 					controlled
 					checked={checkState === 'checked'}
@@ -269,8 +333,8 @@
 	</div>
 
 	{#if isFolder && expanded && node.children}
-		<div class="ft-children">
-			{#each node.children as child (child.id)}
+		<div class="ft-children" role="group">
+			{#each node.children as child, i (child.id)}
 				<Self
 					node={child}
 					depth={depth + 1}
@@ -296,6 +360,10 @@
 					{nodeIcon}
 					{dragging}
 					{onDragState}
+					posinset={i + 1}
+					setsize={node.children.length}
+					{cutId}
+					{describedby}
 				/>
 			{/each}
 		</div>
@@ -357,6 +425,16 @@
 		cursor: pointer;
 		user-select: none;
 		transition: color 0.15s ease;
+	}
+
+	.ft-row:focus-visible {
+		outline: 2px solid var(--ui-focus-color);
+		outline-offset: -2px;
+	}
+
+	/* Cut with Ctrl+X, waiting for Ctrl+V */
+	.ft-row-wrap.cut .ft-row {
+		opacity: 0.55;
 	}
 
 	/* 'beside' placement: the row shrinks to its content so the actions sit

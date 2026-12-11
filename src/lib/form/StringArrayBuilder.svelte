@@ -22,6 +22,7 @@
 	import Icon from '#lib/icon/Icon.svelte';
 	import Sortable from '#lib/ui/Sortable.svelte';
 	import { iconGripVertical, iconPlus, iconTrash } from '#lib/icon/index.js';
+	import { announce } from '#lib/util/Announce.js';
 	import FormGroup from './FormGroup.svelte';
 
 	let {
@@ -33,9 +34,11 @@
 		onchange
 	}: StringArrayBuilderProps = $props();
 
+	const uid = $props.id();
+
 	let newValue = $state('');
+	let rootEl: HTMLDivElement | undefined = $state(undefined);
 	let valueInputEl: HTMLInputElement | undefined = $state(undefined);
-	let handleEls: HTMLElement[] = $state([]);
 
 	// Rows give each item a stable key, so inputs keep focus while editing and rows can animate
 	// when reordered. Items are plain strings that change on every keystroke, so they can't be keys.
@@ -74,6 +77,18 @@
 
 	let isDuplicateNewValue = $derived(newValue.trim() !== '' && valueExists(newValue.trim()));
 
+	// The error message is inserted with its text, which screen readers don't reliably pick up
+	// from a live region, so announce it when the new value becomes a duplicate
+	$effect(() => {
+		if (!isDuplicateNewValue) return;
+		untrack(() => announce(`Value "${newValue.trim()}" already exists`));
+	});
+
+	/** Name of an item for labels and announcements */
+	function itemName(value: string, index: number): string {
+		return value.trim() ? `"${value}"` : `item ${index + 1}`;
+	}
+
 	function addItem() {
 		const trimmed = newValue.trim();
 		if (!trimmed) return;
@@ -85,33 +100,23 @@
 		valueInputEl?.focus();
 	}
 
-	function removeItem(index: number) {
+	async function removeItem(index: number) {
+		const removed = rows[index];
+		if (!removed) return;
 		commit(rows.filter((_, i) => i !== index));
+		announce(`Removed ${itemName(removed.value, index)}`);
+
+		// The pressed button is gone: move focus to the remove button now at the same position
+		// (the next item), else the previous item's, else the new item field
+		await tick();
+		const buttons = rootEl?.querySelectorAll<HTMLElement>('[data-remove-item]') ?? [];
+		(buttons[index] ?? buttons[index - 1] ?? valueInputEl)?.focus();
 	}
 
 	function updateItem(index: number, newVal: string) {
 		if (valueExists(newVal, index)) return;
 
 		commit(rows.map((row, i) => (i === index ? { ...row, value: newVal } : row)));
-	}
-
-	async function moveItem(from: number, to: number) {
-		if (to < 0 || to >= rows.length) return;
-		const next = rows.slice();
-		const [moved] = next.splice(from, 1);
-		next.splice(to, 0, moved);
-		commit(next);
-
-		// The keyed row is moved in the DOM, which drops focus: put it back on the handle
-		await tick();
-		handleEls[to]?.focus();
-	}
-
-	function handleGripKeyDown(e: KeyboardEvent, index: number) {
-		if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-			e.preventDefault();
-			moveItem(index, e.key === 'ArrowUp' ? index - 1 : index + 1);
-		}
 	}
 
 	function notifyChange() {
@@ -126,14 +131,19 @@
 	}
 </script>
 
-<div class="string-array-builder {classes}" class:reorderable={!disableReorder}>
+<div bind:this={rootEl} class="string-array-builder {classes}" class:reorderable={!disableReorder}>
 	{#if label}
-		<FormGroup {label}>
+		<!-- The label names the whole builder (a group), not a single field -->
+		<FormGroup {label} id={uid} labelFor={false}>
 			<div></div>
 		</FormGroup>
 	{/if}
 
-	<div class="builder-content">
+	<div
+		class="builder-content"
+		role={label ? 'group' : undefined}
+		aria-labelledby={label ? `${uid}-label` : undefined}
+	>
 		<!-- Existing items -->
 		<Sortable
 			bind:items={rows}
@@ -142,18 +152,20 @@
 			disabled={disableReorder}
 			class="item-list"
 			onChange={commit}
+			itemLabel={(row, i) => itemName(row.value, i)}
 		>
 			{#snippet children(row, index)}
 				<div class="item-row">
 					{#if !disableReorder}
+						<!-- Sortable owns keyboard reordering on the handle: it adds the instructions
+							 (aria-describedby), aria-pressed while picked up, and the key handling -->
 						<span
-							bind:this={handleEls[index]}
 							class="drag-handle"
 							role="button"
 							tabindex="0"
-							aria-label="Reorder {row.value || 'item'}. Use the arrow keys to move it."
+							aria-roledescription="drag handle"
+							aria-label="Reorder {itemName(row.value, index)}"
 							title="Drag to reorder"
-							onkeydown={(e) => handleGripKeyDown(e, index)}
 						>
 							<Icon svg={iconGripVertical} size="1rem" />
 						</span>
@@ -165,6 +177,7 @@
 							value={row.value}
 							oninput={(e) => updateItem(index, e.currentTarget.value)}
 							{placeholder}
+							aria-label="Item {index + 1}"
 						/>
 					</div>
 					<div class="col-actions">
@@ -173,7 +186,8 @@
 							svg={iconTrash}
 							size="1rem"
 							onclick={() => removeItem(index)}
-							tooltip="Remove item"
+							tooltip="Remove {itemName(row.value, index)}"
+							data-remove-item
 						/>
 					</div>
 				</div>
@@ -195,6 +209,9 @@
 					oninput={(e) => (newValue = e.currentTarget.value)}
 					{placeholder}
 					onkeydown={handleKeyDown}
+					aria-label="New item"
+					aria-invalid={isDuplicateNewValue}
+					aria-describedby={isDuplicateNewValue ? `${uid}-duplicate` : undefined}
 				/>
 			</div>
 			<div class="col-actions">
@@ -210,7 +227,7 @@
 		</div>
 
 		{#if isDuplicateNewValue}
-			<div class="error-message">
+			<div class="error-message" id="{uid}-duplicate">
 				Value "{newValue}" already exists
 			</div>
 		{/if}

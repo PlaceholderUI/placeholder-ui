@@ -17,8 +17,26 @@
 	let { item, depth = 0 }: NavbarItemViewProps = $props();
 
 	let open = $state(false);
+	let trigger: HTMLButtonElement | undefined = $state();
+
+	const uid = $props.id();
+	const submenuId = `${uid}-submenu`;
+
+	const hasSubItems = $derived(
+		!('href' in item) && !('component' in item) && !!item.subItems?.length
+	);
 
 	const close = () => (open = false);
+
+	// Disclosure pattern: Escape closes the innermost open fold-out and returns focus to its trigger.
+	// Stopping propagation keeps an outer fold-out (or a surrounding dialog) open.
+	function onkeydown(e: KeyboardEvent) {
+		if (e.key !== 'Escape' || !open || e.defaultPrevented) return;
+		e.preventDefault();
+		e.stopPropagation();
+		close();
+		trigger?.focus();
+	}
 </script>
 
 {#if 'component' in item}
@@ -37,12 +55,14 @@
 		<span>{item.label}</span>
 	</Link>
 {:else}
-	<div class="navbar-parent" use:clickOutside={close}>
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div class="navbar-parent" use:clickOutside={close} {onkeydown}>
 		<button
+			bind:this={trigger}
 			type="button"
 			class="navbar-item navbar-parent-trigger {item.class ?? ''} {item.active ? 'active' : ''}"
-			aria-expanded={open}
-			aria-haspopup="true"
+			aria-expanded={hasSubItems ? open : undefined}
+			aria-controls={hasSubItems && open ? submenuId : undefined}
 			onclick={(e) => {
 				item.onclick?.(e);
 				open = !open;
@@ -64,6 +84,7 @@
 			<!-- svelte-ignore a11y_click_events_have_key_events -->
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
+				id={submenuId}
 				class="navbar-submenu"
 				class:flyout={depth > 0}
 				style={item.submenuWidth

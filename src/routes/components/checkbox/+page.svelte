@@ -33,7 +33,7 @@
 			<div class="checkbox-group">
 				<Checkbox label="Basic checkbox" bind:checked={basicChecked} />
 				<Checkbox label="Pre-checked checkbox" bind:checked={preChecked} />
-				<Checkbox label="Checkbox without label" bind:checked={basicChecked} />
+				<Checkbox ariaLabel="Checkbox without visible label" bind:checked={basicChecked} />
 			</div>
 			<div class="checkbox-info">
 				<strong>Current Values:</strong>
