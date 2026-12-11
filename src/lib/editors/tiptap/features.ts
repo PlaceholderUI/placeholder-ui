@@ -10,6 +10,7 @@ import Superscript from '@tiptap/extension-superscript';
 import Image from '@tiptap/extension-image';
 import { TableKit } from '@tiptap/extension-table';
 import Color from '@tiptap/extension-color';
+import Mention from '@tiptap/extension-mention';
 // Always on, so styled <span>s in loaded or pasted HTML parse the same with or without `color`
 import { TextStyle } from '@tiptap/extension-text-style';
 import { Alert } from './extensions/Alert.js';
@@ -18,6 +19,7 @@ import { CodeBlockEditor, type CodeBlocksOptions } from './extensions/CodeBlockE
 import { Div } from './extensions/Div.js';
 import { Span } from './extensions/Span.js';
 import type { CollaborationConfig } from './collaboration.js';
+import type { MentionSuggestion } from './mentions.svelte.js';
 
 /**
  * An optional part of the TipTap editors. Each feature adds its toolbar button(s) and the
@@ -99,9 +101,24 @@ export interface EditorExtensionsConfig {
 	placeholder: string;
 	codeBlocks: boolean | CodeBlocksOptions;
 	collaboration?: CollaborationConfig;
+	/** One per mention trigger; none keeps mention nodes in the document without the
+	 * suggestion list */
+	mentions: MentionSuggestion[];
 	bubbleMenus: BubbleMenuSpec[];
 	/** The caller's own extensions */
 	custom: AnyExtension[];
+}
+
+/**
+ * Always in the schema, so saved mentions survive an editor (or a read-only view) without
+ * `mentions` set. Typing a trigger only opens suggestions when there are some.
+ */
+function mentionExtension(suggestions: MentionSuggestion[]): AnyExtension {
+	const options = { HTMLAttributes: { class: 'editor-mention' } };
+	if (!suggestions.length) {
+		return Mention.extend({ addProseMirrorPlugins: () => [] }).configure(options);
+	}
+	return Mention.configure({ ...options, suggestions });
 }
 
 function tabHandler(codeBlocks: boolean) {
@@ -209,6 +226,7 @@ export function buildEditorExtensions(
 			features.has('superscript') && Superscript,
 			features.has('image') && Image,
 			features.has('alert') && Alert,
+			mentionExtension(config.mentions),
 			tabHandler(Boolean(config.codeBlocks)),
 			features.has('table') && TableKit.configure({ table: { resizable: true } }),
 			// Keep `class` on standard nodes/marks so classes in loaded HTML survive

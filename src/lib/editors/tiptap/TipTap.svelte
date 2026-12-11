@@ -5,6 +5,13 @@
 	import type { CodeBlocksOptions } from './extensions/CodeBlockEditor.js';
 	import type { CollaborationConfig } from './collaboration.js';
 	import {
+		collectMentions,
+		MentionMenuState,
+		type MentionedItem,
+		type MentionsConfig
+	} from './mentions.svelte.js';
+	import MentionMenu from './MentionMenu.svelte';
+	import {
 		buildEditorExtensions,
 		resolveFeatures,
 		tipTapFeatures,
@@ -107,6 +114,11 @@
 		features?: readonly TipTapFeature[];
 		/** Additional TipTap extensions to register with the editor */
 		extensions?: AnyExtension[];
+		/** Opt-in mentions: typing the trigger character (`@` by default) opens a list of
+		 * suggestions from `items`, and the chosen item is saved as
+		 * `<span data-type="mention" data-id="…" data-label="…">@Label</span>`. Pass an array
+		 * for several triggers (`@` people, `#` tags). Read when the editor is created. */
+		mentions?: MentionsConfig;
 	}
 
 	let {
@@ -128,10 +140,12 @@
 		collaboration,
 		codeBlocks = false,
 		features = tipTapFeatures,
-		extensions: customExtensions = []
+		extensions: customExtensions = [],
+		mentions
 	}: TipTapProps = $props();
 
 	const enabled = $derived(resolveFeatures(features));
+	const mentionMenu = new MentionMenuState();
 	const canUploadImages = $derived(Boolean(onImageUpload) && enabled.has('image'));
 	const hasImageButton = $derived(Boolean(onImageUpload || onImagePick) && enabled.has('image'));
 	const hasDocumentButton = $derived(Boolean(onDocumentUpload) && enabled.has('link'));
@@ -303,6 +317,7 @@
 			codeBlocks,
 			collaboration,
 			custom: customExtensions,
+			mentions: mentionMenu.suggestions(mentions),
 			bubbleMenus: linkBubbleMenuElement
 				? [
 						{
@@ -363,6 +378,13 @@
 		const editor = editorState.editor;
 		if (!editor || editor.isDestroyed) return {};
 		return editor.getJSON();
+	}
+
+	/** The mentions in the document, in order, each listed once */
+	export function getMentions(): MentionedItem[] {
+		const editor = editorState.editor;
+		if (!editor || editor.isDestroyed) return [];
+		return collectMentions(editor.state.doc);
 	}
 
 	export function setContent(html: string) {
@@ -504,6 +526,7 @@
 		{/if}
 
 		<div class="editor-content" bind:this={element}></div>
+		<MentionMenu menu={mentionMenu} />
 	</div>
 </FormGroup>
 

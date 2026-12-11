@@ -231,6 +231,23 @@ a:hover {
 	color: var(--ui-link-hover-color);
 }
 
+/* ---- Mentions in rich text ----
+   `<span class="editor-mention" data-type="mention" data-id="..">@Name</span>`, inserted by the
+   TipTap editors' `mentions`. Global for the same reason as the buttons below. */
+.editor-mention {
+	padding: 0 0.2em;
+	border-radius: var(--ui-radius-sm);
+	background: rgba(var(--ui-accent-rgbc), 0.3);
+	color: var(--ui-accent-text-color);
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.dark .editor-mention {
+	background: rgba(var(--ui-accent-rgbc), 0.16);
+	color: var(--ui-accent);
+}
+
 /* ---- Buttons in rich text ----
    The TipTap toolbar's Button turns a link into a call-to-action:
    `<a class="editor-button editor-button-accent editor-button-lg" href="...">`.

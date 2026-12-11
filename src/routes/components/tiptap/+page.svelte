@@ -7,6 +7,7 @@
 	import { Extension } from '@tiptap/core';
 	import ImagePickerDialog from '#lib/form/ImagePickerDialog.svelte';
 	import { sampleImages } from '../imagepicker/sampleImages.js';
+	import type { MentionItem, MentionedItem, MentionsConfig } from '#lib/index.js';
 
 	// onImagePick: ImagePickerDialog's pick() opens the dialog and resolves with the
 	// chosen ImageAsset (or null), which TipTap inserts directly
@@ -25,6 +26,44 @@
 	});
 
 	let basicEditor: TipTap;
+
+	// Mentions: `@` searches people (async, as a server search would be), `#` searches tags
+	const people: MentionItem[] = [
+		{ id: 'u1', label: 'Ada Lovelace', description: 'ada@example.com' },
+		{ id: 'u2', label: 'Alan Turing', description: 'alan@example.com' },
+		{ id: 'u3', label: 'Grace Hopper', description: 'grace@example.com' },
+		{ id: 'u4', label: 'Katherine Johnson', description: 'katherine@example.com' },
+		{ id: 'u5', label: 'Linus Torvalds', description: 'linus@example.com' },
+		{ id: 'u6', label: 'Margaret Hamilton', description: 'margaret@example.com' },
+		{ id: 'u7', label: 'Tim Berners-Lee', description: 'tim@example.com' }
+	];
+	const tags: MentionItem[] = ['urgent', 'review', 'follow-up', 'billing', 'design'].map((tag) => ({
+		id: tag,
+		label: tag
+	}));
+	const matches = (items: MentionItem[], query: string) =>
+		items.filter((item) => item.label.toLowerCase().includes(query.toLowerCase())).slice(0, 6);
+
+	const mentions: MentionsConfig = [
+		{
+			char: '@',
+			debounce: 150,
+			allowSpaces: true,
+			emptyText: 'No people match',
+			items: (query, signal) =>
+				new Promise((resolve, reject) => {
+					const timer = setTimeout(() => resolve(matches(people, query)), 250);
+					signal.addEventListener('abort', () => {
+						clearTimeout(timer);
+						reject(signal.reason);
+					});
+				})
+		},
+		{ char: '#', items: (query) => matches(tags, query) }
+	];
+
+	let mentionEditor: TipTap;
+	let mentioned: MentionedItem[] = [];
 	let showEditorDialog = false;
 	let readOnlyContent = `
 		<h2>Welcome to TipTap</h2>
@@ -420,6 +459,35 @@ ORDER BY Documents DESC;</code></pre>
 		/>
 	</Paper>
 
+	<Paper title="Mentions">
+		<p class="description">
+			Pass <code>mentions</code> to suggest people, tags or anything else as you type a trigger
+			character. <code>items</code> receives the typed query and an <code>AbortSignal</code>, and
+			may return a promise; pass an array for several triggers. Here <code>@</code> searches people
+			(with a simulated server delay) and <code>#</code> searches tags. Use the arrow keys and Enter
+			or Tab to choose. Mentions are saved as
+			<code>&lt;span data-type="mention" data-id="…"&gt;</code>, and
+			<code>getMentions()</code> lists them, e.g. to notify people on save. Also available on
+			<code>TipTapBubble</code>.
+		</p>
+		<TipTap
+			bind:this={mentionEditor}
+			{mentions}
+			value={'<p>Thanks <span data-type="mention" data-id="u3" data-label="Grace Hopper">@Grace Hopper</span>, can you take a look? </p>'}
+			placeholder="Type @ to mention someone or # for a tag..."
+		/>
+		<div class="button-group">
+			<Button onclick={() => (mentioned = mentionEditor.getMentions())}>Get mentions</Button>
+		</div>
+		{#if mentioned.length}
+			<ul>
+				{#each mentioned as item (item.char + item.id)}
+					<li><code>{item.char}{item.id}</code> {item.label}</li>
+				{/each}
+			</ul>
+		{/if}
+	</Paper>
+
 	<Paper title="Features">
 		<div class="features-grid">
 			<div class="feature">
@@ -501,6 +569,11 @@ ORDER BY Documents DESC;</code></pre>
 						<td><code>focus()</code></td>
 						<td>Focus the editor</td>
 						<td>void</td>
+					</tr>
+					<tr>
+						<td><code>getMentions()</code></td>
+						<td>The mentions in the document, in order, each listed once</td>
+						<td>MentionedItem[]</td>
 					</tr>
 				</tbody>
 			</table>
@@ -607,6 +680,12 @@ ORDER BY Documents DESC;</code></pre>
 						<td>AnyExtension[]</td>
 						<td>[]</td>
 						<td>Additional TipTap extensions to register with the editor</td>
+					</tr>
+					<tr>
+						<td><code>mentions</code></td>
+						<td>MentionTrigger | MentionTrigger[]</td>
+						<td>undefined</td>
+						<td>Suggest mentions after a trigger character (<code>@</code> by default)</td>
 					</tr>
 				</tbody>
 			</table>
