@@ -17,6 +17,18 @@
 	let contentTab = $state('articles');
 	let viewTab = $state('all');
 	let panelTab = $state('overview');
+	let accessTab = $state('view');
+
+	const accessTabs: ComboBoxItem[] = [
+		{ value: 'view', label: 'View' },
+		{ value: 'edit', label: 'Edit' },
+		{
+			value: 'owner',
+			label: 'Owner',
+			disabled: true,
+			tooltip: 'Only a partner can grant owner access'
+		}
+	];
 	let panelNotes = $state<Record<string, string>>({
 		overview: '',
 		details: '',
@@ -259,6 +271,31 @@
 						</div>
 					{/snippet}
 				</Tabs>
+			</div>
+		</div>
+	</Paper>
+
+	<Paper title="Disabled Tabs & Accessibility">
+		<div class="tabs-section">
+			<p class="note">
+				Set <code>disabled</code> on an option to show it but stop it being selected; its
+				<code>tooltip</code> still shows, so it can say why. Tabs use the ARIA tab pattern (<code>
+					role="tab"
+				</code>, <code>aria-selected</code>, <code>aria-disabled</code>), so screen readers announce
+				the selected tab. Arrow keys, <kbd>Home</kbd> and <kbd>End</kbd> move between enabled tabs.
+				Name the list with <code>ariaLabel</code>.
+			</p>
+			<div class="tabs-demo">
+				<Tabs
+					tabOptions={accessTabs}
+					bind:activeTab={accessTab}
+					ariaLabel="Permission level"
+					onchange={(v) => handleTabChange('Access', v)}
+				/>
+				<div class="tab-content">
+					<h5>{accessTabs.find((t) => t.value === accessTab)?.label}</h5>
+					<p>Permission level for this matter.</p>
+				</div>
 			</div>
 		</div>
 	</Paper>

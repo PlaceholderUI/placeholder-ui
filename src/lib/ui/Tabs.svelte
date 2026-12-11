@@ -7,10 +7,13 @@
 	export interface TabsProps {
 		/**
 		 * Available tab options. `class` is added to the tab button (style it with `:global()`),
-		 * a divider is drawn between neighbouring tabs whose `groupName` differs, and `tooltip`
-		 * is shown on hover/focus
+		 * a divider is drawn between neighbouring tabs whose `groupName` differs, `tooltip`
+		 * is shown on hover/focus, and `disabled` keeps the tab visible (and its tooltip working)
+		 * but unselectable
 		 */
 		tabOptions: ComboBoxItem[];
+		/** Accessible name for the tab list, e.g. "Permission level" */
+		ariaLabel?: string;
 		/** Currently active tab value (bindable) */
 		activeTab?: string;
 		/** Use solid background instead of transparent */
@@ -34,6 +37,7 @@
 
 	let {
 		tabOptions,
+		ariaLabel,
 		activeTab = $bindable(''),
 		solidBg = false,
 		tooltipLocation = 'top',
@@ -41,15 +45,17 @@
 		panel,
 		renderHidden = false
 	}: TabsProps = $props();
+	const uid = $props.id();
 	let containerRef: HTMLDivElement;
 	let scrollRef: HTMLDivElement;
 	let buttonElements = $state<HTMLButtonElement[]>([]);
 	let underlineStyle = $state('');
 
-	// Initialize activeTab if empty and tabs are available
+	// Initialize activeTab to the first enabled tab if empty
 	$effect(() => {
 		if (!activeTab && tabOptions && tabOptions.length > 0) {
-			activeTab = tabOptions[0].value;
+			const first = tabOptions.find((o) => !o.disabled);
+			if (first) activeTab = first.value;
 		}
 	});
 
@@ -57,6 +63,14 @@
 	const selectedIndex = $derived(
 		tabOptions.findIndex((tabOptions) => tabOptions.value === activeTab)
 	);
+
+	// Roving tabindex: the selected tab is the bar's one tab stop (first enabled tab if none is)
+	const focusIndex = $derived(
+		selectedIndex >= 0 ? selectedIndex : tabOptions.findIndex((o) => !o.disabled)
+	);
+
+	const tabId = (index: number) => `${uid}-tab-${index}`;
+	const panelId = (index: number) => `${uid}-panel-${index}`;
 
 	onMount(() => {
 		// recalculate 10 times on startup to ensure underline is positioned correctly
@@ -102,15 +116,53 @@
 	}
 
 	function setValue(newValue: any) {
+		if (tabOptions.find((o) => o.value === newValue)?.disabled) return;
 		activeTab = newValue;
 		onchange?.(newValue);
+	}
+
+	// Arrow keys / Home / End move between enabled tabs and select them (automatic activation)
+	function handleKeydown(event: KeyboardEvent, index: number) {
+		const count = tabOptions.length;
+		let step: number;
+		let start: number;
+		switch (event.key) {
+			case 'ArrowRight':
+				step = 1;
+				start = index;
+				break;
+			case 'ArrowLeft':
+				step = -1;
+				start = index;
+				break;
+			case 'Home':
+				step = 1;
+				start = -1;
+				break;
+			case 'End':
+				step = -1;
+				start = count;
+				break;
+			default:
+				return;
+		}
+		event.preventDefault();
+		for (let i = 1; i <= count; i++) {
+			const next = (((start + step * i) % count) + count) % count;
+			if (!tabOptions[next].disabled) {
+				buttonElements[next]?.focus();
+				setValue(tabOptions[next].value);
+				return;
+			}
+		}
 	}
 </script>
 
 <div class="tabs-scroll" bind:this={scrollRef}>
-	<div class="tabs" bind:this={containerRef}>
+	<div class="tabs" role="tablist" aria-label={ariaLabel} bind:this={containerRef}>
 		{#each tabOptions as option, index}
 			{@const isSelected = option.value === activeTab}
+			{@const hasPanel = !!panel && (isSelected || renderHidden)}
 
 			{#if index > 0 && (option.groupName ?? '') !== (tabOptions[index - 1].groupName ?? '')}
 				<span class="tab-divider" aria-hidden="true"></span>
@@ -118,10 +170,17 @@
 			{#snippet tabButton()}
 				<button
 					type="button"
+					role="tab"
+					id={tabId(index)}
+					aria-selected={isSelected}
+					aria-controls={hasPanel ? panelId(index) : undefined}
+					aria-disabled={option.disabled ? 'true' : undefined}
+					tabindex={index === focusIndex ? 0 : -1}
 					bind:this={buttonElements[index]}
 					class="tab-item {isSelected ? 'selected' : ''} {solidBg ? 'solid' : ''} {option.class ??
 						''}"
 					onclick={() => setValue(option.value)}
+					onkeydown={(e) => handleKeydown(e, index)}
 				>
 					{option.label}
 				</button>
@@ -135,19 +194,23 @@
 				{@render tabButton()}
 			{/if}
 		{/each}
-		<div class="tab-underline" style={underlineStyle}></div>
+		<div class="tab-underline" style={underlineStyle} aria-hidden="true"></div>
 	</div>
 </div>
 
 {#if panel}
 	<!-- One wrapper: hidden="until-found" panels still get an (empty) box, which would add gaps -->
 	<div class="tab-panels">
-		{#each tabOptions as option (option.value)}
+		{#each tabOptions as option, index (option.value)}
 			{@const isSelected = option.value === activeTab}
 			{#if isSelected || renderHidden}
 				<div
 					class="tab-panel"
-					hidden={isSelected ? undefined : 'until-found'}
+					role="tabpanel"
+					id={panelId(index)}
+					aria-labelledby={tabId(index)}
+					tabindex="0"
+					hidden={isSelected ? undefined : option.disabled ? true : 'until-found'}
 					use:beforeMatch={() => setValue(option.value)}
 				>
 					{@render panel(option, isSelected)}
@@ -208,12 +271,17 @@
 		background-color: var(--border-color);
 	}
 
-	.tab-item:hover {
+	.tab-item:hover:not([aria-disabled='true']) {
 		color: #374151;
 	}
 
 	.tab-item.selected {
 		color: var(--ui-primary-text-color);
+	}
+
+	.tab-item[aria-disabled='true'] {
+		opacity: 50%;
+		cursor: not-allowed;
 	}
 
 	.tab-underline {
@@ -238,7 +306,7 @@
 		color: #9ca3af;
 	}
 
-	:global(.dark) .tab-item:hover {
+	:global(.dark) .tab-item:hover:not([aria-disabled='true']) {
 		color: #d1d5db;
 	}
 
