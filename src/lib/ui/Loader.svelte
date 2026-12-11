@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { TransitionConfig } from 'svelte/transition';
 	import Icon from '#lib/icon/Icon.svelte';
 	import loaderSvg from '#lib/icon/loader.svg?raw';
 
@@ -7,15 +8,80 @@
 		inline?: boolean;
 		/** Custom size for the loader icon */
 		sizeOverride?: string;
+		/**
+		 * Milliseconds to wait before showing the loader, so fast loads finish before it appears
+		 * instead of flashing it. Use 0 to show it at once.
+		 */
+		delay?: number;
+		/** Milliseconds the loader takes to fade in once the delay has passed. Use 0 for no fade. */
+		fadeIn?: number;
+		/**
+		 * Milliseconds the loader takes to fade out when removed. Defaults to 200 for the overlay
+		 * and 0 when `inline`, since inline loaders are usually swapped for other content in place
+		 * and would sit beside it while fading. Skipped if the loader goes before it was shown.
+		 */
+		fadeOut?: number;
+		/**
+		 * Backdrop colour of the overlay (any CSS colour), used in both light and dark mode.
+		 * Defaults to translucent white, or translucent black in dark mode. Also settable with the
+		 * `--loader-backdrop` custom property. Ignored when `inline`.
+		 */
+		backdrop?: string;
+		/** Text announced to screen readers once the loader is shown */
+		label?: string;
 		/** Additional CSS classes */
 		class?: string;
 	}
 
-	let { inline = false, sizeOverride = '3.125rem', class: classes = '' }: LoaderProps = $props();
+	let {
+		inline = false,
+		sizeOverride = '3.125rem',
+		delay = 150,
+		fadeIn = 200,
+		fadeOut = inline ? 0 : 200,
+		backdrop,
+		label = 'Loading',
+		class: classes = ''
+	}: LoaderProps = $props();
+
+	// The label is added after the delay rather than rendered with the element: screen readers
+	// announce a change inside an existing live region, and loads faster than the delay stay silent
+	let shown = $state(false);
+
+	$effect(() => {
+		if (delay <= 0) {
+			shown = true;
+			return;
+		}
+		const timer = setTimeout(() => (shown = true), delay);
+		return () => clearTimeout(timer);
+	});
+
+	// Fades out from whatever opacity the fade-in had reached. A loader removed before it was shown
+	// goes at once, so an invisible overlay doesn't linger
+	function fadeAway(node: HTMLElement): TransitionConfig {
+		const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const opacity = +getComputedStyle(node).opacity;
+		return {
+			duration: shown && !reduceMotion ? Math.max(fadeOut, 0) : 0,
+			css: (t) => `opacity: ${t * opacity}; pointer-events: none;`
+		};
+	}
 </script>
 
-<span class="loader flex {classes} {!inline && 'full-screen'}">
-	<Icon size={sizeOverride} class="spin" svg={loaderSvg} />
+<span
+	class="loader flex {classes}"
+	class:full-screen={!inline}
+	role="status"
+	out:fadeAway
+	style:--loader-delay="{Math.max(delay, 0)}ms"
+	style:--loader-fade-in="{Math.max(fadeIn, 0)}ms"
+	style:--loader-backdrop={backdrop}
+>
+	<span class="loader-icon" aria-hidden="true">
+		<Icon size={sizeOverride} class="spin" svg={loaderSvg} />
+	</span>
+	<span class="loader-label">{shown ? label : ''}</span>
 </span>
 
 <style>
@@ -28,19 +94,37 @@
 		}
 	}
 
-	/* loader
-		text-accent
-		absolute
-		top-0
-		z-30
-		left-0
-		w-full
-		h-full
-		flex
-		items-center
-		justify-center
-		bg-neutral-200/75
-		dark:bg-neutral-700/75 */
+	@keyframes loader-fade-in {
+		from {
+			opacity: 0;
+		}
+		to {
+			opacity: 1;
+		}
+	}
+
+	/* Hidden for the delay, then faded in. Done in CSS (not with the timer) so it also holds before
+	   hydration; an overlay still blocks clicks while it is invisible, but not while fading out */
+	.loader {
+		animation: loader-fade-in var(--loader-fade-in, 200ms) ease-out var(--loader-delay, 150ms) both;
+	}
+
+	.loader-icon {
+		display: inline-flex;
+	}
+
+	.loader-label {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		padding: 0;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
+	}
+
 	.full-screen {
 		position: absolute;
 		top: 0;
@@ -51,13 +135,13 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		background-color: rgba(255, 255, 255, 0.75);
+		background-color: var(--loader-backdrop, rgba(255, 255, 255, 0.75));
 		border-radius: 0.25rem;
 		color: var(--ui-primary-text-color);
 	}
 
 	:global(.dark) .full-screen {
-		background-color: rgba(0, 0, 0, 0.75);
+		background-color: var(--loader-backdrop, rgba(0, 0, 0, 0.75));
 		color: var(--ui-accent);
 	}
 
@@ -65,5 +149,11 @@
 		display: inline-block;
 		transform-origin: 50% 50%;
 		animation: ckw 2s linear infinite;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.loader {
+			animation-duration: 0s;
+		}
 	}
 </style>

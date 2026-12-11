@@ -252,12 +252,21 @@
 			<div class="fullscreen-demo">
 				<div class="demo-area" class:loading={showFullScreenLoader}>
 					{#if showFullScreenLoader}
-						<Loader sizeOverride="48px" />
+						<Loader sizeOverride="48px" backdrop="rgba(0, 40, 80, 0.6)" />
 					{/if}
 					<div class="demo-content">
 						<h5>Content Area</h5>
 						<p>This area will be covered by a full-screen loader overlay when activated.</p>
-						<p>The overlay includes a semi-transparent background and centered spinner.</p>
+						<p>
+							The overlay includes a semi-transparent background and centered spinner. It waits
+							<code>delay</code> (150ms) so fast loads never flash it, fades in over
+							<code>fadeIn</code> (200ms), fades out over <code>fadeOut</code> (200ms, 0 when
+							inline) and announces <code>label</code> ("Loading") to screen readers.
+						</p>
+						<p>
+							Set the backdrop with <code>backdrop="rgba(0, 40, 80, 0.6)"</code> or the
+							<code>--loader-backdrop</code> custom property.
+						</p>
 						<div class="demo-buttons">
 							<Button onclick={toggleFullScreenLoader} disabled={showFullScreenLoader}>
 								{showFullScreenLoader ? 'Loading...' : 'Show Full Screen Loader'}
