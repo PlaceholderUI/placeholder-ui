@@ -212,6 +212,8 @@ export type { CodeLanguageDef, CodeLanguageId } from './editors/codemirror/langu
 export { default as GitCard } from './cards/GitCard.svelte';
 export type { GitCardProps } from './cards/GitCard.svelte';
 
+export * from './chat/index.js';
+
 export * from './icon/index.js';
 export type { IconProps } from './icon/Icon.svelte';
 

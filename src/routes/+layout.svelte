@@ -121,7 +121,10 @@
 		},
 		{
 			title: 'Specialized',
-			items: [{ href: '/components/git-card', label: 'Git Card' }]
+			items: [
+				{ href: '/components/chat', label: 'Chat Widget' },
+				{ href: '/components/git-card', label: 'Git Card' }
+			]
 		}
 	];
 
