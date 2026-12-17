@@ -42,10 +42,9 @@
 	import type { Snippet } from 'svelte';
 	import { createAttachmentKey } from 'svelte/attachments';
 	import Button from './Button.svelte';
-	import { floating } from '#lib/util/Floating.js';
+	import { floating, type FloatingPadding, type FloatingPlacement } from '#lib/util/Floating.js';
 	import { dismissable, focusReturn, type PopupDismissReason } from '#lib/util/Popup.js';
 
-	type PopoverPosition = 'top' | 'bottom' | 'left' | 'right';
 	type PopoverTrigger = 'click' | 'hover';
 
 	export interface PopoverProps {
@@ -53,10 +52,29 @@
 		show?: boolean;
 		/** Text label for the default trigger button */
 		label?: string | undefined;
-		/** Position of the popover relative to trigger */
-		position?: PopoverPosition;
-		/** Additional CSS classes */
+		/**
+		 * Position of the popover relative to the trigger: a side (`bottom`, centred on the
+		 * trigger) or a side aligned to one of the trigger's edges (`bottom-end`). It flips to the
+		 * opposite side when there is no room. Default `bottom`
+		 */
+		position?: FloatingPlacement;
+		/**
+		 * Minimum distance in px from the viewport edges: a number, per-side insets
+		 * (`{ top: 64 }` below a sticky header) or a function returning either. Default 8
+		 */
+		viewportPadding?: FloatingPadding;
+		/** Show the arrow pointing at the trigger. Default true */
+		arrow?: boolean;
+		/**
+		 * Additional CSS classes on the wrapper around the trigger. Not used with
+		 * `wrapper={false}`; style the panel with `contentClass`
+		 */
 		class?: string;
+		/**
+		 * Additional CSS classes on the popover panel. Its look can also be set with the
+		 * `--popover-min-width`, `--popover-shadow` and `--popover-padding` custom properties
+		 */
+		contentClass?: string;
 		/** Custom width for the popover content */
 		cssWidth?: string;
 		/** Custom trigger button content (wrapped in a plain `<button>` by the popover) */
@@ -66,6 +84,13 @@
 		 * adds no wrapping button. Takes precedence over `button` and `label`.
 		 */
 		anchor?: Snippet<[PopoverAnchorProps]>;
+		/**
+		 * With `anchor`: set to false to render no wrapper elements around the trigger, so it
+		 * lays out exactly where the snippet puts it (a toolbar, for instance). `class` is then not
+		 * used. Default true: the trigger sits inside `div.d-flex > div.popover`. Ignored without
+		 * `anchor`
+		 */
+		wrapper?: boolean;
 		/** Popover content */
 		children?: Snippet;
 		/** How to trigger the popover */
@@ -93,10 +118,14 @@
 		show = $bindable(false),
 		label,
 		position = 'bottom',
+		viewportPadding,
+		arrow = true,
 		class: classes = '',
+		contentClass = '',
 		cssWidth = 'auto',
 		button,
 		anchor,
+		wrapper = true,
 		children,
 		trigger = 'click',
 		hoverDelay = 1000,
@@ -346,76 +375,96 @@
 	});
 </script>
 
-<div class="d-flex">
-	<div class="popover {classes}" bind:this={popoverElement}>
-		{#if anchor}
-			<span class="popover-anchor" bind:this={anchorWrapper}>
-				{@render anchor(anchorProps)}
-			</span>
-		{:else if button}
-			<!-- svelte-ignore a11y_mouse_events_have_key_events -->
-			<button
-				type="button"
-				id={triggerId}
-				bind:this={triggerElement}
-				{...ariaProps}
-				onclick={handleClick}
-				onkeydown={handleTriggerKeydown}
-				onmouseenter={handleMouseEnter}
-				onmouseleave={handleMouseLeave}
-				onfocusin={handleTriggerFocusIn}
-				onfocusout={handleTriggerFocusOut}
-			>
-				{@render button?.()}
-			</button>
-		{:else}
-			<!-- The wrapper only listens for events bubbling from the Button inside it -->
-			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<!-- svelte-ignore a11y_mouse_events_have_key_events -->
-			<div
-				bind:this={triggerElement}
-				onmouseenter={handleMouseEnter}
-				onmouseleave={handleMouseLeave}
-				onkeydown={handleTriggerKeydown}
-				onfocusin={handleTriggerFocusIn}
-				onfocusout={handleTriggerFocusOut}
-			>
-				<Button id={triggerId} onclick={handleClick} {...ariaProps}>
-					{label}
-				</Button>
-			</div>
-		{/if}
-		{#if show}
-			<!-- svelte-ignore a11y_click_events_have_key_events -->
-			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<!-- svelte-ignore a11y_mouse_events_have_key_events -->
-			<!-- Rendered in the top layer so a scrolling Dialog body cannot clip it.
-			     data-placement (set by use:floating, after any flip) drives the arrow. -->
-			<div
-				id={panelId}
-				class="popover-content"
-				role={isClick ? 'dialog' : undefined}
-				aria-label={isClick && !dialogLabelledBy() ? (ariaLabel ?? label) : undefined}
-				aria-labelledby={dialogLabelledBy()}
-				data-placement={position}
-				bind:this={contentElement}
-				use:floating={{ anchor: resolveTrigger, placement: position, offset: 6 }}
-				use:dismissable={{ onDismiss: handleDismiss, ignore: () => [popoverElement] }}
-				use:focusReturn={{
-					returnTo: focusTarget,
-					initialFocus: isClick && focusContent
-				}}
-				onclick={(e) => e.stopPropagation()}
-				onfocusout={handleContentFocusOut}
-				onmouseenter={handleContentMouseEnter}
-				onmouseleave={handleContentMouseLeave}
-				style="width: {cssWidth}"
-			>
-				{@render children?.()}
-			</div>
-		{/if}
+{#snippet panel()}
+	{#if show}
+		<!-- svelte-ignore a11y_click_events_have_key_events -->
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<!-- svelte-ignore a11y_mouse_events_have_key_events -->
+		<!-- Rendered in the top layer so a scrolling Dialog body cannot clip it.
+		     data-placement (set by use:floating, after any flip) drives the arrow. -->
+		<div
+			id={panelId}
+			class="popover-content {contentClass}"
+			class:no-arrow={!arrow}
+			role={isClick ? 'dialog' : undefined}
+			aria-label={isClick && !dialogLabelledBy() ? (ariaLabel ?? label) : undefined}
+			aria-labelledby={dialogLabelledBy()}
+			data-placement={position}
+			bind:this={contentElement}
+			use:floating={{
+				anchor: resolveTrigger,
+				placement: position,
+				offset: arrow ? 6 : 4,
+				padding: viewportPadding
+			}}
+			use:dismissable={{
+				onDismiss: handleDismiss,
+				ignore: () => [anchor && !wrapper ? resolveTrigger() : popoverElement]
+			}}
+			use:focusReturn={{
+				returnTo: focusTarget,
+				initialFocus: isClick && focusContent
+			}}
+			onclick={(e) => e.stopPropagation()}
+			onfocusout={handleContentFocusOut}
+			onmouseenter={handleContentMouseEnter}
+			onmouseleave={handleContentMouseLeave}
+			style="width: {cssWidth}"
+		>
+			{@render children?.()}
+		</div>
+	{/if}
+{/snippet}
+
+{#if anchor && !wrapper}
+	<!-- No wrapper: the app's trigger lays out exactly where it is placed. The panel is in the
+	     top layer (or position: fixed), so it takes no space beside it. -->
+	{@render anchor(anchorProps)}
+	{@render panel()}
+{:else}
+	<div class="d-flex">
+		<div class="popover {classes}" bind:this={popoverElement}>
+			{#if anchor}
+				<span class="popover-anchor" bind:this={anchorWrapper}>
+					{@render anchor(anchorProps)}
+				</span>
+			{:else if button}
+				<!-- svelte-ignore a11y_mouse_events_have_key_events -->
+				<button
+					type="button"
+					id={triggerId}
+					bind:this={triggerElement}
+					{...ariaProps}
+					onclick={handleClick}
+					onkeydown={handleTriggerKeydown}
+					onmouseenter={handleMouseEnter}
+					onmouseleave={handleMouseLeave}
+					onfocusin={handleTriggerFocusIn}
+					onfocusout={handleTriggerFocusOut}
+				>
+					{@render button?.()}
+				</button>
+			{:else}
+				<!-- The wrapper only listens for events bubbling from the Button inside it -->
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
+				<!-- svelte-ignore a11y_mouse_events_have_key_events -->
+				<div
+					bind:this={triggerElement}
+					onmouseenter={handleMouseEnter}
+					onmouseleave={handleMouseLeave}
+					onkeydown={handleTriggerKeydown}
+					onfocusin={handleTriggerFocusIn}
+					onfocusout={handleTriggerFocusOut}
+				>
+					<Button id={triggerId} onclick={handleClick} {...ariaProps}>
+						{label}
+					</Button>
+				</div>
+			{/if}
+			{@render panel()}
+		</div>
 	</div>
-</div>
+{/if}
 
 <style>
 	.popover {
@@ -430,10 +479,11 @@
 	/* Position and top-layer promotion come from use:floating */
 	.popover-content {
 		display: block;
+		padding: var(--popover-padding, 0);
 		background-color: var(--paper-body-bg);
 		border: 1px solid var(--border-color);
-		min-width: 10rem;
-		box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2);
+		min-width: var(--popover-min-width, 10rem);
+		box-shadow: var(--popover-shadow, 0 8px 16px rgba(0, 0, 0, 0.2));
 		z-index: 1000;
 		border-radius: var(--ui-radius);
 	}
@@ -450,32 +500,61 @@
 		border: 6px solid transparent;
 	}
 
-	.popover-content[data-placement='bottom']::before {
+	.popover-content.no-arrow::before {
+		content: none;
+	}
+
+	.popover-content[data-placement^='bottom']::before {
 		top: -12px;
 		left: 50%;
 		transform: translateX(-50%);
 		border-bottom-color: var(--border-color);
 	}
 
-	.popover-content[data-placement='top']::before {
+	.popover-content[data-placement^='top']::before {
 		bottom: -12px;
 		left: 50%;
 		transform: translateX(-50%);
 		border-top-color: var(--border-color);
 	}
 
-	.popover-content[data-placement='right']::before {
+	.popover-content[data-placement^='right']::before {
 		top: 50%;
 		left: -12px;
 		transform: translateY(-50%);
 		border-right-color: var(--border-color);
 	}
 
-	.popover-content[data-placement='left']::before {
+	.popover-content[data-placement^='left']::before {
 		top: 50%;
 		right: -12px;
 		transform: translateY(-50%);
 		border-left-color: var(--border-color);
+	}
+
+	/* Aligned placements: the arrow sits near the aligned edge, over a typical trigger's centre */
+	.popover-content[data-placement='top-start']::before,
+	.popover-content[data-placement='bottom-start']::before {
+		left: 1rem;
+	}
+
+	.popover-content[data-placement='top-end']::before,
+	.popover-content[data-placement='bottom-end']::before {
+		left: auto;
+		right: 1rem;
+		transform: translateX(50%);
+	}
+
+	.popover-content[data-placement='left-start']::before,
+	.popover-content[data-placement='right-start']::before {
+		top: 1rem;
+	}
+
+	.popover-content[data-placement='left-end']::before,
+	.popover-content[data-placement='right-end']::before {
+		top: auto;
+		bottom: 1rem;
+		transform: translateY(50%);
 	}
 
 	/* clear all button styles */

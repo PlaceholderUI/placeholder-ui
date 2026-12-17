@@ -8,6 +8,9 @@
  *   on the trigger in step with the popup.
  *
  * Positioning against the trigger comes from `floating` in `Floating.ts`.
+ *
+ * These are public API, exported from the package root and covered by semver: apps can build
+ * their own popups on the same popup stack (see "Building your own popups" in the README).
  */
 import { tick } from 'svelte';
 

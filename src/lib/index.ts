@@ -34,7 +34,14 @@ export type { PaginationProps } from './ui/Pagination.svelte';
 export { default as Popover } from './ui/Popover.svelte';
 export type { PopoverProps, PopoverAnchorProps } from './ui/Popover.svelte';
 export { default as ContextMenu } from './ui/ContextMenu.svelte';
-export type { ContextMenuProps, ContextMenuItem } from './ui/ContextMenu.svelte';
+export type {
+	ContextMenuProps,
+	ContextMenuItem,
+	ContextMenuItemAttributes,
+	ContextMenuItemState,
+	ContextMenuItemContext,
+	ContextMenuItemSnippet
+} from './ui/ContextMenu.svelte';
 export { default as ProgressBar } from './ui/ProgressBar.svelte';
 export type { ProgressBarProps, ProgressBarSegment } from './ui/ProgressBar.svelte';
 export type { ProgressBarVariant } from './ui/ProgressBarVariant.js';

@@ -211,6 +211,67 @@ The `.light` / `.dark` class is applied to `<html>`. In your own components use
 `:global(.dark) .my-class { ... }` or the surface tokens (`--page-bg`,
 `--paper-body-bg`, `--text-color`, `--border-color`, ...).
 
+## Building your own popups
+
+Popover, ContextMenu, Select and the pickers are built on a small set of helpers
+exported from the package root. They are public API and follow semver, so an
+app can build its own popup on the same popup stack: Escape and outside presses
+then close popups in the right order (the most recently opened first), whether
+they are the library's or yours.
+
+| Helper                            | Kind   | What it does                                                                                                                                                                                                                                  |
+| --------------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `floating(node, options)`         | action | Positions `node` against `options.anchor` and moves it to the top layer, so overflow and transforms cannot clip it. Supports `placement` (`bottom-end`, ...), `offset`, `matchWidth`, `flip`, `shift` and `padding` (viewport insets, below). |
+| `topLayer(node)`                  | action | Moves `node` to the top layer without positioning it.                                                                                                                                                                                         |
+| `dismissable(node, options)`      | action | Calls `onDismiss('escape' \| 'outside')` on Escape or a pointer press outside `node` and its `ignore()` elements. Only the most recent popup handles Escape.                                                                                  |
+| `manageFocus(node, options)`      | fn     | Moves focus into `node` (`initialFocus`) and returns a cleanup that gives focus back to `returnTo()` (default: whatever had focus before). Call it from an `$effect` once the popup is visible.                                               |
+| `focusReturn(node, options)`      | action | `manageFocus` as an action, for popups that are visible as soon as they mount.                                                                                                                                                                |
+| `syncTriggerAria(trigger, state)` | fn     | Writes `aria-expanded`, `aria-controls` and `aria-haspopup` onto a trigger and returns a cleanup that restores them.                                                                                                                          |
+
+`padding` (and the `viewportPadding` prop of Popover and ContextMenu) takes a
+number for every side, per-side insets such as `{ top: 64 }` for a sticky
+header, or a function returning either. A function is read on every positioning
+pass, so it can follow a header that changes height.
+
+```svelte
+<script lang="ts">
+	import {
+		floating,
+		dismissable,
+		focusReturn,
+		syncTriggerAria
+	} from '@placeholderco/placeholder-ui';
+
+	let open = $state(false);
+	let trigger = $state<HTMLButtonElement>();
+
+	$effect(() => {
+		if (!trigger) return;
+		return syncTriggerAria(trigger, { expanded: open, controls: 'settings', haspopup: 'dialog' });
+	});
+</script>
+
+<button bind:this={trigger} onclick={() => (open = !open)}>Settings</button>
+
+{#if open}
+	<div
+		id="settings"
+		role="dialog"
+		aria-label="Settings"
+		use:floating={{
+			anchor: () => trigger,
+			placement: 'bottom-end',
+			offset: 4,
+			padding: { top: 64 }
+		}}
+		use:dismissable={{ onDismiss: () => (open = false), ignore: () => [trigger] }}
+		use:focusReturn={{ returnTo: () => trigger }}
+	>
+		...
+	</div>
+{/if}
+```
+
 ## Development
 
 ```bash

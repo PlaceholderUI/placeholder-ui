@@ -16,6 +16,28 @@ export type FloatingSide = 'top' | 'bottom' | 'left' | 'right';
 export type FloatingAlignment = 'start' | 'end';
 export type FloatingPlacement = FloatingSide | `${FloatingSide}-${FloatingAlignment}`;
 
+/** Minimum distance in px from each viewport edge. Missing sides fall back to 8. */
+export type FloatingInsets = Partial<Record<FloatingSide, number>>;
+
+/**
+ * Minimum distance in px from the viewport edges: one number for every side, per-side insets
+ * (`{ top: 64 }` below a sticky header), or a function returning either, read on every
+ * positioning pass so it can change at runtime.
+ */
+export type FloatingPadding = number | FloatingInsets | (() => number | FloatingInsets);
+
+/** Resolve a `FloatingPadding` into a distance for every side. */
+export function resolvePadding(padding: FloatingPadding | undefined): Record<FloatingSide, number> {
+	const value = typeof padding === 'function' ? padding() : padding;
+	if (typeof value === 'number') return { top: value, right: value, bottom: value, left: value };
+	return {
+		top: value?.top ?? 8,
+		right: value?.right ?? 8,
+		bottom: value?.bottom ?? 8,
+		left: value?.left ?? 8
+	};
+}
+
 export interface FloatingOptions {
 	/** Element the panel is positioned against. A getter defers resolution until layout. */
 	anchor: HTMLElement | null | undefined | (() => HTMLElement | null | undefined);
@@ -29,8 +51,11 @@ export interface FloatingOptions {
 	flip?: boolean;
 	/** Slide along the anchor's edge to stay inside the viewport. Default true. */
 	shift?: boolean;
-	/** Minimum distance from the viewport edges in px. Default 8. */
-	padding?: number;
+	/**
+	 * Minimum distance from the viewport edges in px: a number, per-side insets or a function
+	 * returning either. Default 8 on every side.
+	 */
+	padding?: FloatingPadding;
 	/** Notified with the resolved placement after each positioning pass. */
 	onPlacement?: (placement: FloatingPlacement) => void;
 }
@@ -255,7 +280,7 @@ export function floating(node: HTMLElement, options: FloatingOptions) {
 
 		const placement = opts.placement ?? 'bottom-start';
 		const offset = opts.offset ?? 0;
-		const padding = opts.padding ?? 8;
+		const pad = resolvePadding(opts.padding);
 		const flip = opts.flip ?? true;
 		const shift = opts.shift ?? true;
 
@@ -286,10 +311,10 @@ export function floating(node: HTMLElement, options: FloatingOptions) {
 		const [preferredSide, alignment] = splitPlacement(placement);
 
 		const space: Record<FloatingSide, number> = {
-			top: a.top - padding,
-			bottom: vh - a.bottom - padding,
-			left: a.left - padding,
-			right: vw - a.right - padding
+			top: a.top - pad.top,
+			bottom: vh - a.bottom - pad.bottom,
+			left: a.left - pad.left,
+			right: vw - a.right - pad.right
 		};
 		const vertical = preferredSide === 'top' || preferredSide === 'bottom';
 		const required = (vertical ? n.height : n.width) + offset;
@@ -309,21 +334,21 @@ export function floating(node: HTMLElement, options: FloatingOptions) {
 			if (alignment === 'start') left = a.left;
 			else if (alignment === 'end') left = a.right - n.width;
 			else left = a.left + a.width / 2 - n.width / 2;
-			if (shift) left = clamp(left, padding, Math.max(padding, vw - n.width - padding));
+			if (shift) left = clamp(left, pad.left, Math.max(pad.left, vw - n.width - pad.right));
 		} else {
 			left = side === 'right' ? a.right + offset : a.left - n.width - offset;
 			if (alignment === 'start') top = a.top;
 			else if (alignment === 'end') top = a.bottom - n.height;
 			else top = a.top + a.height / 2 - n.height / 2;
-			if (shift) top = clamp(top, padding, Math.max(padding, vh - n.height - padding));
+			if (shift) top = clamp(top, pad.top, Math.max(pad.top, vh - n.height - pad.bottom));
 		}
 
 		const available =
 			side === 'bottom'
-				? vh - top - padding
+				? vh - top - pad.bottom
 				: side === 'top'
-					? a.top - offset - padding
-					: vh - padding * 2;
+					? a.top - offset - pad.top
+					: vh - pad.top - pad.bottom;
 
 		const origin = containingBlockOrigin(fixedContainer);
 		node.style.left = `${Math.round(left - origin.x)}px`;

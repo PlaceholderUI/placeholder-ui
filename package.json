@@ -1,6 +1,6 @@
 {
 	"name": "@placeholderco/placeholder-ui",
-	"version": "3.6.0",
+	"version": "3.6.1",
 	"description": "A modern, customizable Svelte 5 UI component library with comprehensive theming support. Re-brand it with a single config object.",
 	"license": "MIT",
 	"author": "Placeholderco",
@@ -82,19 +82,19 @@
 	},
 	"devDependencies": {
 		"@sveltejs/adapter-static": "^4.0.1",
-		"@sveltejs/kit": "^3.5.2",
+		"@sveltejs/kit": "^3.5.3",
 		"@sveltejs/package": "^3.0.3",
 		"@sveltejs/vite-plugin-svelte": "^7.3.3",
 		"@types/node": "^26.6.12",
 		"globals": "^17.15.0",
-		"prettier": "^3.10.2",
+		"prettier": "^3.10.3",
 		"prettier-plugin-svelte": "^4.2.0",
 		"publint": "^0.3.25",
 		"rimraf": "^6.1.5",
-		"svelte": "^5.61.0",
-		"svelte-check": "^4.8.0",
+		"svelte": "^5.61.1",
+		"svelte-check": "^4.8.1",
 		"typescript": "^6.0.3",
-		"vite": "^8.4.2"
+		"vite": "^8.4.4"
 	},
 	"dependencies": {
 		"@codemirror/autocomplete": "^6.20.4",

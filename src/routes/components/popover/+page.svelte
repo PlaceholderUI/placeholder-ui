@@ -21,7 +21,12 @@
 		iconTrash,
 		iconFilePlus,
 		iconFolderPlus,
-		iconChevronDown
+		iconChevronDown,
+		iconPrinter,
+		iconLink,
+		iconShare,
+		iconArchive,
+		iconSettings
 	} from '#lib/icon/index.js';
 
 	// Demo data
@@ -72,6 +77,88 @@
 			disabledReason: 'Only the matter owner can delete it.'
 		}
 	];
+
+	// Grouped menu with custom rows, positioned against its toolbar
+	let groupedOpen = $state(false);
+	let groupedButton = $state<HTMLButtonElement | HTMLAnchorElement | undefined>(undefined);
+	let groupedToolbar = $state<HTMLElement | undefined>(undefined);
+	let typeToSearch = $state(false);
+	/** Set by a first touch tap on Archive; the second tap archives. */
+	let archiveArmed = $state(false);
+
+	const groupedMenuItems: ContextMenuItem[] = $derived([
+		{
+			group: 'Document',
+			label: 'Rename',
+			icon: iconEdit,
+			shortcut: 'F2',
+			hint: 'Also available by double-clicking the title.',
+			action: () => addToLog('Grouped: Rename')
+		},
+		{
+			group: 'Document',
+			label: 'Duplicate',
+			icon: iconCopy,
+			searchText: 'Duplicate copy clone',
+			action: () => addToLog('Grouped: Duplicate')
+		},
+		// Disabled with no reason: skipDisabled leaves it out of keyboard focus
+		{ group: 'Document', label: 'Print', icon: iconPrinter, disabled: true },
+		{
+			group: 'Share',
+			label: 'Copy link',
+			icon: iconLink,
+			action: () => addToLog('Grouped: Copy link')
+		},
+		{
+			group: 'Share',
+			label: 'Share with',
+			icon: iconShare,
+			children: [
+				{ label: 'Team', action: () => addToLog('Grouped: Share with team') },
+				{ label: 'Client', action: () => addToLog('Grouped: Share with client') },
+				{ label: 'Counsel', action: () => addToLog('Grouped: Share with counsel') }
+			]
+		},
+		{
+			group: 'Share',
+			label: 'Export as a PDF with all comments and tracked changes included',
+			icon: iconDownload,
+			action: () => addToLog('Grouped: Export PDF')
+		},
+		{ separator: true },
+		{
+			label: 'Archive',
+			icon: iconArchive,
+			danger: true,
+			hint: archiveArmed ? 'Tap again to archive.' : undefined,
+			action: (event) => {
+				// First touch tap shows a hint and keeps the menu open; the second one acts
+				const touch = event instanceof PointerEvent && event.pointerType === 'touch';
+				if (touch && !archiveArmed) {
+					archiveArmed = true;
+					return false;
+				}
+				addToLog('Grouped: Archive');
+			}
+		}
+	]);
+
+	/** Every typed word must appear in the label, group or search text of the item or its parents. */
+	function matchAllWords(
+		item: ContextMenuItem,
+		query: string,
+		parents: ContextMenuItem[]
+	): boolean {
+		const text = [...parents, item]
+			.flatMap((i) => [i.label, i.group, i.searchText])
+			.join(' ')
+			.toLowerCase();
+		return query
+			.toLowerCase()
+			.split(/\s+/)
+			.every((word) => text.includes(word));
+	}
 
 	// Sample data for demonstrations
 	const menuItems = [
@@ -654,6 +741,98 @@
 		</div>
 	</Paper>
 
+	<Paper title="ContextMenu: groups, custom rows, type-ahead">
+		<div class="trigger-section">
+			<h4>Grouped items, a custom row snippet and a toolbar position anchor</h4>
+			<p class="note">
+				Items with the same <code>group</code> share a heading. Type a letter on an item to jump to
+				it (type-ahead), or turn on <code>typeToSearch</code> to send it to the search field
+				instead. The search uses a custom <code>filter</code> that matches every word across label,
+				group and
+				<code>searchText</code> (try "share client" or "clone"). <code>skipDisabled</code> skips
+				Print. The menu lines up with the toolbar (<code>positionAnchor</code>) while focus returns
+				to the button, keeps 4rem clear at the top (<code>viewportPadding</code>), and opens
+				submenus to the left. Long labels wrap through the <code>--menu-*</code> custom properties. On
+				a touch screen, the first tap on Archive shows a hint.
+			</p>
+			<label class="demo-option">
+				<input type="checkbox" bind:checked={typeToSearch} /> typeToSearch
+			</label>
+			<div class="demo-toolbar" bind:this={groupedToolbar}>
+				<span class="demo-toolbar-title">report.pdf</span>
+				<Button
+					variant="secondary"
+					rightSvg={iconChevronDown}
+					bind:element={groupedButton}
+					onclick={() => (groupedOpen = !groupedOpen)}
+				>
+					Document
+				</Button>
+			</div>
+			<ContextMenu
+				bind:open={groupedOpen}
+				anchor={groupedButton}
+				positionAnchor={groupedToolbar}
+				placement="bottom-end"
+				viewportPadding={{ top: 64 }}
+				submenuPlacement="left"
+				items={groupedMenuItems}
+				searchable
+				{typeToSearch}
+				filter={matchAllWords}
+				skipDisabled
+				class="demo-wrapping-menu"
+				onClose={() => (archiveArmed = false)}
+			>
+				{#snippet item({ item, props, state, content })}
+					<button {...props}>
+						{@render content()}
+						{#if item.label === 'Copy link' && !state.focused}
+							<Badge variant="accent-subtle">New</Badge>
+						{/if}
+					</button>
+				{/snippet}
+			</ContextMenu>
+		</div>
+	</Paper>
+
+	<Paper title="Popover: aligned placement, no arrow, no wrapper">
+		<div class="trigger-section">
+			<h4>A toolbar trigger with its own panel styling</h4>
+			<p class="note">
+				<code>position</code> takes any floating placement (<code>bottom-end</code> here).
+				<code>arrow={'{false}'}</code> hides the arrow, and <code>contentClass</code> styles the
+				panel. With the <code>anchor</code> snippet, <code>wrapper={'{false}'}</code> renders no wrapper
+				elements, so the trigger is a direct child of the toolbar.
+			</p>
+			<div class="demo-toolbar">
+				<span class="demo-toolbar-title">Toolbar</span>
+				<Button variant="secondary-subtle">Bold</Button>
+				<Button variant="secondary-subtle">Italic</Button>
+				<Popover
+					position="bottom-end"
+					arrow={false}
+					contentClass="demo-popover-panel"
+					wrapper={false}
+					viewportPadding={{ top: 64 }}
+					ariaLabel="View settings"
+				>
+					{#snippet anchor(props)}
+						<ActionIcon
+							svg={iconSettings}
+							variant="secondary-subtle"
+							ariaLabel="View settings"
+							{...props}
+						/>
+					{/snippet}
+					<p><strong>View settings</strong></p>
+					<label><input type="checkbox" /> Show comments</label><br />
+					<label><input type="checkbox" /> Show tracked changes</label>
+				</Popover>
+			</div>
+		</div>
+	</Paper>
+
 	<Paper title="Activity Log">
 		<div class="log-section">
 			<div class="log-header">
@@ -992,6 +1171,40 @@
 	.feature-list strong {
 		color: var(--ui-primary);
 		font-weight: 600;
+	}
+
+	.demo-option {
+		display: inline-flex;
+		gap: 0.375rem;
+		align-items: center;
+		font-size: 0.875rem;
+	}
+
+	.demo-toolbar {
+		display: flex;
+		gap: 0.5rem;
+		align-items: center;
+		margin-top: 0.75rem;
+		padding: 0.5rem 0.75rem;
+		border: 1px solid var(--border-color);
+		border-radius: var(--ui-radius);
+	}
+
+	.demo-toolbar-title {
+		flex: 1;
+		font-size: 0.875rem;
+	}
+
+	:global(.demo-wrapping-menu) {
+		--menu-max-width: 18rem;
+		--menu-item-white-space: normal;
+	}
+
+	:global(.demo-popover-panel) {
+		--popover-min-width: 14rem;
+		--popover-padding: 0.75rem 1rem;
+		--popover-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+		font-size: 0.875rem;
 	}
 
 	.note {

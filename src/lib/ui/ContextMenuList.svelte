@@ -1,5 +1,9 @@
 <script lang="ts" module>
-	import type { ContextMenuItem } from './ContextMenu.svelte';
+	import type {
+		ContextMenuItem,
+		ContextMenuItemAttributes,
+		ContextMenuItemSnippet
+	} from './ContextMenu.svelte';
 
 	const MODIFIER_SYMBOLS: Record<string, string> = {
 		'⌘': 'Meta',
@@ -85,10 +89,52 @@
 		if (!name || Object.values(MODIFIERS).includes(name)) return undefined;
 		return [...new Set(parts), name].join('+');
 	}
+
+	/** How long a type-ahead buffer lasts after the last key (ms). */
+	const TYPEAHEAD_MS = 500;
+	/** How long the pointer may travel towards an open submenu before a sibling row takes over (ms). */
+	const GRACE_MS = 400;
+
+	type Point = [number, number];
+
+	/** Whether `p` lies inside the triangle `a`, `b`, `c` (edges included). */
+	function inTriangle(p: Point, a: Point, b: Point, c: Point): boolean {
+		const cross = (o: Point, u: Point, v: Point) =>
+			(u[0] - o[0]) * (v[1] - o[1]) - (u[1] - o[1]) * (v[0] - o[0]);
+		const d1 = cross(p, a, b);
+		const d2 = cross(p, b, c);
+		const d3 = cross(p, c, a);
+		const negative = d1 < 0 || d2 < 0 || d3 < 0;
+		const positive = d1 > 0 || d2 > 0 || d3 > 0;
+		return !(negative && positive);
+	}
+
+	/** Consecutive items sharing a `group` render together under one heading. */
+	interface Segment {
+		group: string | undefined;
+		entries: { item: ContextMenuItem; index: number }[];
+	}
+
+	function toSegments(items: ContextMenuItem[]): Segment[] {
+		const out: Segment[] = [];
+		items.forEach((item, index) => {
+			const group = item.separator ? undefined : item.group || undefined;
+			const last = out[out.length - 1];
+			if (last && last.group === group) last.entries.push({ item, index });
+			else out.push({ group, entries: [{ item, index }] });
+		});
+		return out;
+	}
+
+	/** Text shown beside an item and read as its description. */
+	export function describeItem(item: ContextMenuItem): string | undefined {
+		return (item.disabled ? item.disabledReason || item.hint : item.hint) || undefined;
+	}
 </script>
 
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
+	import { createAttachmentKey } from 'svelte/attachments';
 	import Icon from '#lib/icon/Icon.svelte';
 	import { iconChevronRight } from '#lib/icon/index.js';
 	import { floating } from '#lib/util/Floating.js';
@@ -96,8 +142,8 @@
 
 	interface Props {
 		items: ContextMenuItem[];
-		/** Bubbles a chosen (leaf) item up to the root ContextMenu. */
-		onSelect: (item: ContextMenuItem) => void;
+		/** Bubbles a chosen (leaf) item up to the root ContextMenu, with the click or key event. */
+		onSelect: (item: ContextMenuItem, event: Event) => void;
 		/** Nesting level — only the top level applies `minWidth`. */
 		depth?: number;
 		minWidth?: string;
@@ -120,6 +166,17 @@
 		 * at it with aria-activedescendant). Item ids are `${id}-item-${index}`.
 		 */
 		activeIndex?: number | null;
+		/** Renders each row in place of the built-in one. */
+		itemSnippet?: ContextMenuItemSnippet;
+		/** Preferred side for submenus. They switch sides only when there is no room. */
+		submenuPlacement?: 'right' | 'left';
+		/** Leave disabled items without a reason or hint out of keyboard and pointer focus. */
+		skipDisabled?: boolean;
+		/**
+		 * Receives printable characters typed on an item. Return true to take them (the search
+		 * field does); otherwise they move focus by type-ahead.
+		 */
+		onType?: (char: string) => boolean;
 	}
 
 	let {
@@ -134,61 +191,153 @@
 		onExitTop,
 		label,
 		labelledby,
-		activeIndex = null
+		activeIndex = null,
+		itemSnippet,
+		submenuPlacement = 'right',
+		skipDisabled = false,
+		onType
 	}: Props = $props();
 
 	const uid = $props.id();
+	const rowKey = createAttachmentKey();
 
-	/** Prefix for item and submenu ids. */
+	/** Prefix for item and submenu ids; also marks this level's own items (`data-pui-menu`). */
 	let listId = $derived(id || `pui-ctxmenu-${uid}`);
 	const itemId = (i: number) => `${listId}-item-${i}`;
 	const submenuId = (i: number) => `${listId}-item-${i}-menu`;
+	const descId = (i: number) => `${listId}-item-${i}-desc`;
+
+	let segments = $derived(toSegments(items));
 
 	let listEl = $state<HTMLUListElement | null>(null);
-	let buttonEls = $state<HTMLButtonElement[]>([]);
+	let buttonEls = $state<(HTMLElement | undefined)[]>([]);
 
 	// Only one submenu per list can be open at a time.
 	let hoverIndex = $state<number | null>(null);
 	let submenuEl = $state<HTMLElement | null>(null);
-	let flipLeft = $state(false);
+	/** Measured side of the open submenu; until measured, the preferred side. */
+	let flipLeft = $state<boolean | null>(null);
+	let submenuLeft = $derived(flipLeft ?? submenuPlacement === 'left');
 
-	// Disabled items with a reason show it beside the item while hovered or focused.
-	let reasonHover = $state<number | null>(null);
-	let reasonFocus = $state<number | null>(null);
-	let reasonIndex = $derived.by(() => {
-		const i = reasonHover ?? reasonFocus;
-		return i !== null && items[i]?.disabled && items[i]?.disabledReason ? i : null;
+	// An item's hint (or disabled reason) shows beside it while hovered or focused.
+	let hintHover = $state<number | null>(null);
+	let focusIndex = $state<number | null>(null);
+	let hintIndex = $derived.by(() => {
+		const i = hintHover ?? focusIndex;
+		return i !== null && items[i] && describeItem(items[i]) ? i : null;
 	});
 
 	const focusOpts = { preventScroll: true };
 
-	const isDisabled = (el: Element | null | undefined) =>
-		el?.getAttribute('aria-disabled') === 'true';
+	const hasSubmenu = (item: ContextMenuItem | undefined) => !!item?.children?.length;
 
-	/** This list's own item buttons (not those of an open submenu), in order. */
-	function ownButtons(): HTMLButtonElement[] {
+	/** Disabled items without a reason or hint, when `skipDisabled` leaves them out. */
+	const isSkipped = (item: ContextMenuItem | undefined) =>
+		!!item && skipDisabled && !!item.disabled && !describeItem(item);
+
+	const indexOf = (el: Element | null | undefined) => Number((el as HTMLElement)?.dataset?.index);
+
+	/** This list's own items (not those of an open submenu) that keyboard focus visits, in order. */
+	function ownButtons(): HTMLElement[] {
 		if (!listEl) return [];
-		return Array.from(listEl.children)
-			.map((li) => li.querySelector<HTMLButtonElement>('[role="menuitem"]'))
-			.filter((b): b is HTMLButtonElement => !!b);
+		return Array.from(listEl.querySelectorAll<HTMLElement>(`[data-pui-menu="${listId}"]`)).filter(
+			(el) => !isSkipped(items[indexOf(el)])
+		);
 	}
 
-	function onItemEnter(i: number, item: ContextMenuItem) {
-		hoverIndex = item.children?.length && !item.disabled ? i : null;
-		reasonHover = i;
-		// Keep focus with the pointer so a submenu closing under it never drops focus to <body>.
-		// Disabled rows stay focusable (aria-disabled), so they can take it too.
-		(buttonEls[i] ?? listEl)?.focus(focusOpts);
+	// --- Pointer: submenus open on hover, with a grace area towards an open submenu ---------------
+
+	/** Triangle from where the pointer left the open submenu's row to the submenu's near edge. */
+	let grace: { triangle: [Point, Point, Point]; until: number } | null = null;
+	let pending: { index: number; timer: ReturnType<typeof setTimeout> } | null = null;
+
+	function clearPending() {
+		if (pending) clearTimeout(pending.timer);
+		pending = null;
 	}
+
+	function inGrace(event: MouseEvent): boolean {
+		if (!grace || performance.now() > grace.until) return false;
+		return inTriangle([event.clientX, event.clientY], ...grace.triangle);
+	}
+
+	function onRowLeave(i: number, event: MouseEvent) {
+		if (hintHover === i) hintHover = null;
+		if (pending?.index === i) clearPending();
+		if (i !== hoverIndex || !submenuEl) return;
+		// The submenu sits inside this row's <li>, so leaving the row means leaving both.
+		const sub = submenuEl.getBoundingClientRect();
+		const x = event.clientX;
+		const y = event.clientY;
+		const toRight = sub.left + sub.width / 2 > x;
+		const edge = toRight ? sub.left : sub.right;
+		// Start a little behind the exit point so a pointer heading straight across counts.
+		const origin: Point = [x + (toRight ? -4 : 4), y];
+		grace = {
+			triangle: [origin, [edge, sub.top - 4], [edge, sub.bottom + 4]],
+			until: performance.now() + GRACE_MS
+		};
+	}
+
+	function onRowEnter(i: number, event: MouseEvent) {
+		if (i === hoverIndex) {
+			// Back on the open submenu's row (or into the submenu itself).
+			clearPending();
+			grace = null;
+		} else if (hoverIndex !== null && inGrace(event)) {
+			// Heading for the open submenu across this row: switch only if the pointer stops here
+			// or leaves the grace area.
+			clearPending();
+			pending = {
+				index: i,
+				timer: setTimeout(() => {
+					pending = null;
+					grace = null;
+					enterRow(i);
+				}, GRACE_MS)
+			};
+			return;
+		}
+		enterRow(i);
+	}
+
+	function onRowMove(i: number, event: MouseEvent) {
+		if (pending?.index === i && !inGrace(event)) {
+			clearPending();
+			grace = null;
+			enterRow(i);
+		}
+	}
+
+	function enterRow(i: number) {
+		if (hoverIndex === i) return focusRow(i);
+		const item = items[i];
+		hoverIndex = hasSubmenu(item) && !item.disabled ? i : null;
+		hintHover = i;
+		focusRow(i);
+	}
+
+	/**
+	 * Keep focus with the pointer so a submenu closing under it never drops focus to <body>.
+	 * Disabled rows stay focusable (aria-disabled), unless `skipDisabled` leaves them out.
+	 */
+	function focusRow(i: number) {
+		const el = isSkipped(items[i]) ? listEl : (buttonEls[i] ?? listEl);
+		if (el && document.activeElement !== el) el.focus(focusOpts);
+	}
+
+	$effect(() => () => clearPending());
+
+	// --- Submenus -----------------------------------------------------------------------------
 
 	async function openSubmenu(i: number) {
+		clearPending();
 		hoverIndex = i;
 		await tick();
+		const own = submenuEl?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [];
 		const first =
-			submenuEl?.querySelector<HTMLButtonElement>(
-				'[role="menuitem"]:not([aria-disabled="true"])'
-			) ?? submenuEl?.querySelector<HTMLButtonElement>('[role="menuitem"]');
-		first?.focus(focusOpts);
+			Array.from(own).find((el) => el.getAttribute('aria-disabled') !== 'true') ?? own[0];
+		(first ?? submenuEl?.querySelector<HTMLElement>('[role="menu"]'))?.focus(focusOpts);
 	}
 
 	function closeSubmenu(i: number) {
@@ -196,13 +345,39 @@
 		buttonEls[i]?.focus(focusOpts);
 	}
 
-	function handleClick(item: ContextMenuItem, i: number) {
+	function handleClick(item: ContextMenuItem, i: number, event: Event) {
 		if (item.disabled || item.separator) return;
-		if (item.children?.length) {
+		if (hasSubmenu(item)) {
 			void openSubmenu(i);
 			return;
 		}
-		onSelect(item);
+		onSelect(item, event);
+	}
+
+	// --- Keyboard -----------------------------------------------------------------------------
+
+	let typed = '';
+	let typedTimer: ReturnType<typeof setTimeout> | undefined;
+	$effect(() => () => clearTimeout(typedTimer));
+
+	/**
+	 * Type-ahead (WAI-ARIA menu pattern): move to the next item whose label starts with the typed
+	 * characters. Repeating one character cycles through the items starting with it.
+	 */
+	function typeahead(char: string, buttons: HTMLElement[], current: number): HTMLElement | null {
+		clearTimeout(typedTimer);
+		typed += char.toLowerCase();
+		typedTimer = setTimeout(() => (typed = ''), TYPEAHEAD_MS);
+		const repeated = [...typed].every((c) => c === typed[0]);
+		const search = repeated ? typed[0] : typed;
+		// A new search starts after the current item; a longer one may still match the current one.
+		const start = typed.length === 1 || repeated ? current + 1 : Math.max(current, 0);
+		for (let k = 0; k < buttons.length; k++) {
+			const button = buttons[(start + k) % buttons.length];
+			const text = items[indexOf(button)]?.label?.trim().toLowerCase() ?? '';
+			if (text.startsWith(search)) return button;
+		}
+		return null;
 	}
 
 	function onKey(event: KeyboardEvent) {
@@ -221,10 +396,28 @@
 			event.stopPropagation();
 		};
 
+		const row = target.closest<HTMLElement>(`[data-pui-menu="${listId}"]`);
+		const index = row ? indexOf(row) : -1;
+		const item = items[index];
+
+		// Printable characters: into the search field, or type-ahead.
+		const printable = event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
+		if (printable && (event.key !== ' ' || typed)) {
+			if (event.key !== ' ' && onType?.(event.key)) {
+				handled();
+				return;
+			}
+			handled();
+			const next = typeahead(event.key, ownButtons(), ownButtons().indexOf(row as HTMLElement));
+			if (next) {
+				hoverIndex = null;
+				next.focus(focusOpts);
+			}
+			return;
+		}
+
 		if (event.key === 'ArrowRight') {
-			const index = Array.from(listEl.children).indexOf(target.closest('li') as Element);
-			const item = items[index];
-			if (!item?.children?.length || item.disabled) return;
+			if (!hasSubmenu(item) || item.disabled) return;
 			handled();
 			void openSubmenu(index);
 			return;
@@ -234,16 +427,22 @@
 			onBack();
 			return;
 		}
-		// Enter/Space on a disabled item does nothing (it is a real <button>, so block the click).
-		if ((event.key === 'Enter' || event.key === ' ') && isDisabled(target)) {
-			handled();
+		if (event.key === 'Enter' || event.key === ' ') {
+			if (!item) return;
+			// Disabled items do nothing (block the native click of a <button>). A custom row that
+			// is not a <button> is activated here.
+			if (item.disabled) handled();
+			else if (!(row instanceof HTMLButtonElement)) {
+				handled();
+				handleClick(item, index, event);
+			}
 			return;
 		}
 
 		const buttons = ownButtons();
 		if (!buttons.length) return;
 		const last = buttons.length - 1;
-		const current = buttons.indexOf(target as HTMLButtonElement);
+		const current = buttons.indexOf(row as HTMLElement);
 		let next: number;
 		if (event.key === 'ArrowDown') next = current < 0 || current === last ? 0 : current + 1;
 		else if (event.key === 'ArrowUp') {
@@ -262,17 +461,136 @@
 		buttons[next].focus(focusOpts);
 	}
 
-	// Decide whether the open submenu should flip to the left edge of its parent.
-	// Measured from the parent <li> right edge so the result is stable once flipped.
+	// Decide which side of its parent row the open submenu sits on: the preferred side, unless
+	// it would leave the viewport there. Measured from the parent <li> so the result is stable.
 	$effect(() => {
-		if (hoverIndex === null || !submenuEl) return;
+		if (hoverIndex === null || !submenuEl) {
+			flipLeft = null;
+			return;
+		}
 		const parent = submenuEl.parentElement;
 		if (!parent) return;
-		const parentRect = parent.getBoundingClientRect();
+		const rect = parent.getBoundingClientRect();
 		const width = submenuEl.offsetWidth;
-		flipLeft = parentRect.right + width > window.innerWidth - 4;
+		const fitsRight = rect.right + width <= document.documentElement.clientWidth - 4;
+		const fitsLeft = rect.left - width >= 4;
+		flipLeft = submenuPlacement === 'left' ? fitsLeft || !fitsRight : !fitsRight;
 	});
+
+	// --- Rows ---------------------------------------------------------------------------------
+
+	function rowProps(
+		item: ContextMenuItem,
+		i: number,
+		submenuOpen: boolean
+	): ContextMenuItemAttributes {
+		const children = hasSubmenu(item);
+		const keyShortcut = toKeyShortcut(item.shortcut);
+		const classes = ['pui-ctxmenu-item'];
+		if (item.danger) classes.push('danger');
+		if (activeIndex === i) classes.push('active');
+		if (item.class) classes.push(item.class);
+		return {
+			type: 'button',
+			role: 'menuitem',
+			id: itemId(i),
+			tabindex: -1,
+			class: classes.join(' '),
+			'data-pui-menu': listId,
+			'data-index': i,
+			'aria-haspopup': children ? 'menu' : undefined,
+			'aria-expanded': children ? submenuOpen : undefined,
+			'aria-controls': submenuOpen ? submenuId(i) : undefined,
+			'aria-keyshortcuts': keyShortcut,
+			'aria-disabled': item.disabled ? 'true' : undefined,
+			'aria-describedby': describeItem(item) ? descId(i) : undefined,
+			onclick: (event: MouseEvent) => handleClick(item, i, event),
+			onfocus: () => (focusIndex = i),
+			onblur: () => {
+				if (focusIndex === i) focusIndex = null;
+			},
+			[rowKey]: (node: HTMLElement) => {
+				buttonEls[i] = node;
+				return () => {
+					if (buttonEls[i] === node) buttonEls[i] = undefined;
+				};
+			}
+		};
+	}
 </script>
+
+{#snippet row(item: ContextMenuItem, i: number)}
+	{#if item.separator}
+		<li class="pui-ctxmenu-sep" role="separator"></li>
+	{:else}
+		{@const description = describeItem(item)}
+		{@const keyShortcut = toKeyShortcut(item.shortcut)}
+		{@const submenuOpen = hasSubmenu(item) && hoverIndex === i}
+		{@const props = rowProps(item, i, submenuOpen)}
+		{#snippet content()}
+			<span class="pui-ctxmenu-ico">
+				{#if item.icon}<Icon svg={item.icon} size="1rem" />{/if}
+			</span>
+			<span class="pui-ctxmenu-label">{item.label}</span>
+			{#if item.shortcut}
+				<!-- Exposed as aria-keyshortcuts when it parses, so it isn't read as part of the name -->
+				<span class="pui-ctxmenu-shortcut" aria-hidden={keyShortcut ? 'true' : undefined}>
+					{item.shortcut}
+				</span>
+			{/if}
+			{#if hasSubmenu(item)}
+				<span class="pui-ctxmenu-caret"><Icon svg={iconChevronRight} size="0.875rem" /></span>
+			{/if}
+		{/snippet}
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<!-- svelte-ignore a11y_mouse_events_have_key_events -->
+		<li
+			class="pui-ctxmenu-li"
+			role="none"
+			onmouseenter={(e) => onRowEnter(i, e)}
+			onmouseleave={(e) => onRowLeave(i, e)}
+			onmousemove={(e) => onRowMove(i, e)}
+		>
+			{#if itemSnippet}
+				{@render itemSnippet({
+					item,
+					props,
+					state: {
+						active: activeIndex === i || focusIndex === i,
+						focused: focusIndex === i,
+						disabled: !!item.disabled,
+						hasSubmenu: hasSubmenu(item),
+						submenuOpen,
+						depth
+					},
+					content
+				})}
+			{:else}
+				<button {...props}>{@render content()}</button>
+			{/if}
+			{#if description}
+				<span id={descId(i)} class="pui-ctxmenu-sr">{description}</span>
+			{/if}
+
+			{#if submenuOpen}
+				<div class="pui-ctxmenu-submenu" class:flip-left={submenuLeft} bind:this={submenuEl}>
+					<Self
+						id={submenuId(i)}
+						labelledby={itemId(i)}
+						items={item.children ?? []}
+						{onSelect}
+						depth={depth + 1}
+						onBack={() => closeSubmenu(i)}
+						{itemSnippet}
+						{submenuPlacement}
+						{skipDisabled}
+						{onType}
+					/>
+				</div>
+			{/if}
+		</li>
+	{/if}
+{/snippet}
 
 <div class="pui-ctxmenu-list" style={depth === 0 && minWidth ? `min-width: ${minWidth};` : ''}>
 	{@render header?.()}
@@ -280,81 +598,27 @@
 		class="pui-ctxmenu-items"
 		role="menu"
 		tabindex="-1"
-		{id}
+		id={listId}
 		aria-label={label}
 		aria-labelledby={labelledby}
 		bind:this={listEl}
 		onkeydown={onKey}
 	>
-		{#each items as item, i (i)}
-			{#if item.separator}
-				<li class="pui-ctxmenu-sep" role="separator"></li>
-			{:else}
-				{@const reasonId =
-					item.disabled && item.disabledReason ? `pui-ctxmenu-${uid}-reason-${i}` : undefined}
-				{@const keyShortcut = toKeyShortcut(item.shortcut)}
-				{@const submenuOpen = !!item.children?.length && hoverIndex === i}
-				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-				<li
-					class="pui-ctxmenu-li"
-					role="none"
-					onmouseenter={() => onItemEnter(i, item)}
-					onmouseleave={() => {
-						if (reasonHover === i) reasonHover = null;
-					}}
-				>
-					<button
-						type="button"
-						role="menuitem"
-						class="pui-ctxmenu-item"
-						class:danger={item.danger}
-						class:active={activeIndex === i}
-						tabindex="-1"
-						id={itemId(i)}
-						bind:this={buttonEls[i]}
-						aria-haspopup={item.children?.length ? 'menu' : undefined}
-						aria-expanded={item.children?.length ? submenuOpen : undefined}
-						aria-controls={submenuOpen ? submenuId(i) : undefined}
-						aria-keyshortcuts={keyShortcut}
-						aria-disabled={item.disabled ? 'true' : undefined}
-						aria-describedby={reasonId}
-						onclick={() => handleClick(item, i)}
-						onfocus={() => (reasonFocus = i)}
-						onblur={() => {
-							if (reasonFocus === i) reasonFocus = null;
-						}}
-					>
-						<span class="pui-ctxmenu-ico">
-							{#if item.icon}<Icon svg={item.icon} size="1rem" />{/if}
-						</span>
-						<span class="pui-ctxmenu-label">{item.label}</span>
-						{#if item.shortcut}
-							<!-- Exposed as aria-keyshortcuts when it parses, so it isn't read as part of the name -->
-							<span class="pui-ctxmenu-shortcut" aria-hidden={keyShortcut ? 'true' : undefined}>
-								{item.shortcut}
-							</span>
-						{/if}
-						{#if item.children?.length}
-							<span class="pui-ctxmenu-caret"><Icon svg={iconChevronRight} size="0.875rem" /></span>
-						{/if}
-					</button>
-					{#if reasonId}
-						<span id={reasonId} class="pui-ctxmenu-sr">{item.disabledReason}</span>
-					{/if}
-
-					{#if submenuOpen}
-						<div class="pui-ctxmenu-submenu" class:flip-left={flipLeft} bind:this={submenuEl}>
-							<Self
-								id={submenuId(i)}
-								labelledby={itemId(i)}
-								items={item.children ?? []}
-								{onSelect}
-								depth={depth + 1}
-								onBack={() => closeSubmenu(i)}
-							/>
-						</div>
-					{/if}
+		{#each segments as segment (segment.entries[0].index)}
+			{#if segment.group}
+				<li class="pui-ctxmenu-group" role="none">
+					<!-- The group is named by aria-label; the visible heading is not read twice -->
+					<div class="pui-ctxmenu-heading" aria-hidden="true">{segment.group}</div>
+					<ul class="pui-ctxmenu-items" role="group" aria-label={segment.group}>
+						{#each segment.entries as entry (entry.index)}
+							{@render row(entry.item, entry.index)}
+						{/each}
+					</ul>
 				</li>
+			{:else}
+				{#each segment.entries as entry (entry.index)}
+					{@render row(entry.item, entry.index)}
+				{/each}
 			{/if}
 		{:else}
 			{#if emptyText}
@@ -365,28 +629,35 @@
 		{/each}
 	</ul>
 
-	{#if reasonIndex !== null}
-		{@const index = reasonIndex}
-		<!-- Visual copy of the reason; screen readers get it from aria-describedby. -->
+	{#if hintIndex !== null}
+		{@const index = hintIndex}
+		<!-- Visual copy of the hint; screen readers get it from aria-describedby. -->
 		<div
 			class="pui-ctxmenu-reason"
 			aria-hidden="true"
 			use:floating={{ anchor: () => buttonEls[index], placement: 'right', offset: 8 }}
 		>
-			{items[index]?.disabledReason}
+			{describeItem(items[index])}
 		</div>
 	{/if}
 </div>
 
 <style>
+	/*
+	 * Styling hooks (set on the menu's `class`, or any ancestor):
+	 * --menu-padding, --menu-shadow, --menu-font-size, --menu-max-width,
+	 * --menu-item-padding, --menu-item-white-space (`normal` lets long labels wrap).
+	 * Row styles are global under the list so rows rendered by an `item` snippet get them too.
+	 */
 	.pui-ctxmenu-list {
-		padding: 0.25rem;
+		padding: var(--menu-padding, 0.25rem);
+		max-width: var(--menu-max-width, none);
 		background: var(--paper-body-bg, #fff);
 		border: 1px solid var(--border-color);
 		border-radius: var(--ui-radius);
-		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+		box-shadow: var(--menu-shadow, 0 8px 24px rgba(0, 0, 0, 0.18));
 		color: var(--text-color);
-		font-size: 0.875rem;
+		font-size: var(--menu-font-size, 0.875rem);
 		user-select: none;
 	}
 
@@ -404,49 +675,61 @@
 		position: relative;
 	}
 
-	.pui-ctxmenu-item {
+	.pui-ctxmenu-group + .pui-ctxmenu-group,
+	.pui-ctxmenu-li + .pui-ctxmenu-group {
+		margin-top: 0.25rem;
+	}
+
+	.pui-ctxmenu-heading {
+		padding: 0.375rem 0.6rem 0.25rem;
+		color: var(--label-color, #888);
+		font-size: 0.75rem;
+		font-weight: 600;
+	}
+
+	.pui-ctxmenu-list :global(.pui-ctxmenu-item) {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
 		width: 100%;
-		padding: 0.375rem 0.6rem;
+		padding: var(--menu-item-padding, 0.375rem 0.6rem);
 		background: none;
 		border: 0;
 		border-radius: var(--ui-radius-sm);
 		color: inherit;
 		font: inherit;
 		text-align: left;
-		white-space: nowrap;
+		white-space: var(--menu-item-white-space, nowrap);
 		cursor: pointer;
 	}
 
-	.pui-ctxmenu-item:hover:not([aria-disabled='true']),
-	.pui-ctxmenu-item:focus-visible,
-	.pui-ctxmenu-item.active {
+	.pui-ctxmenu-list :global(.pui-ctxmenu-item:hover:not([aria-disabled='true'])),
+	.pui-ctxmenu-list :global(.pui-ctxmenu-item:focus-visible),
+	.pui-ctxmenu-list :global(.pui-ctxmenu-item.active) {
 		background: rgba(var(--ui-primary-rgbc), 0.1);
 		outline: none;
 	}
 
-	:global(.dark) .pui-ctxmenu-item:hover:not([aria-disabled='true']),
-	:global(.dark) .pui-ctxmenu-item:focus-visible,
-	:global(.dark) .pui-ctxmenu-item.active {
+	:global(.dark) .pui-ctxmenu-list :global(.pui-ctxmenu-item:hover:not([aria-disabled='true'])),
+	:global(.dark) .pui-ctxmenu-list :global(.pui-ctxmenu-item:focus-visible),
+	:global(.dark) .pui-ctxmenu-list :global(.pui-ctxmenu-item.active) {
 		background: rgba(var(--ui-primary-rgbc), 0.28);
 	}
 
-	.pui-ctxmenu-item[aria-disabled='true'] {
+	.pui-ctxmenu-list :global(.pui-ctxmenu-item[aria-disabled='true']) {
 		cursor: default;
 	}
 
 	/* Dim the content, not the row, so the focus highlight stays visible on a disabled item */
-	.pui-ctxmenu-item[aria-disabled='true'] > * {
+	.pui-ctxmenu-list :global(.pui-ctxmenu-item[aria-disabled='true'] > *) {
 		opacity: 0.45;
 	}
 
-	.pui-ctxmenu-item.danger {
+	.pui-ctxmenu-list :global(.pui-ctxmenu-item.danger) {
 		color: var(--danger-text, #e03131);
 	}
 
-	.pui-ctxmenu-item.danger:hover:not([aria-disabled='true']) {
+	.pui-ctxmenu-list :global(.pui-ctxmenu-item.danger:hover:not([aria-disabled='true'])) {
 		background: var(--danger-bg-subtle, rgba(224, 49, 49, 0.12));
 	}
 
@@ -464,6 +747,7 @@
 		padding-left: 1.25rem;
 		font-size: 0.75rem;
 		color: var(--label-color, #888);
+		white-space: nowrap;
 	}
 
 	.pui-ctxmenu-caret {
@@ -479,7 +763,7 @@
 	}
 
 	.pui-ctxmenu-empty {
-		padding: 0.375rem 0.6rem;
+		padding: var(--menu-item-padding, 0.375rem 0.6rem);
 		color: var(--label-color, #888);
 	}
 
@@ -510,11 +794,14 @@
 		pointer-events: none;
 	}
 
+	/* max-content: an absolutely placed box would otherwise shrink to its row's width when
+	   rows may wrap. --menu-max-width still caps it. */
 	.pui-ctxmenu-submenu {
 		position: absolute;
-		top: -0.25rem;
+		top: calc(-1 * var(--menu-padding, 0.25rem));
 		left: 100%;
 		z-index: 1;
+		width: max-content;
 		padding-left: 2px;
 	}
 

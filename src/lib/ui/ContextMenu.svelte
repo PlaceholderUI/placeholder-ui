@@ -1,20 +1,44 @@
 <script lang="ts" module>
-	import type { FloatingPlacement } from '#lib/util/Floating.js';
+	import type { Snippet } from 'svelte';
+	import type { Attachment } from 'svelte/attachments';
+	import type { FloatingPadding, FloatingPlacement } from '#lib/util/Floating.js';
 
 	export interface ContextMenuItem {
 		/** Text label. Omit when `separator` is set. */
 		label?: string;
 		/** Optional leading icon (raw SVG string, e.g. `iconEdit`). */
 		icon?: string;
-		/** Invoked when the item is clicked. Ignored for separators/parents. */
-		action?: () => void;
+		/**
+		 * Invoked when the item is chosen. The menu passes the click or key event (a click's
+		 * `pointerType` tells a touch tap apart); it is optional so code that calls `action()`
+		 * itself keeps working. Return `false` to keep the menu open, for example to show a hint
+		 * on a first tap and act on the second. Ignored for separators/parents.
+		 */
+		action?: (event?: Event) => boolean | void;
 		/**
 		 * Dimmed and inert, but still reachable with the arrow keys (`aria-disabled`), so
-		 * `disabledReason` can be read.
+		 * `disabledReason` can be read. See ContextMenu's `skipDisabled`.
 		 */
 		disabled?: boolean;
 		/** Why the item is disabled. Shown beside it on hover/focus and read as its description. */
 		disabledReason?: string;
+		/**
+		 * Hint shown beside the item on hover/focus and read as its description, enabled or not.
+		 * On a disabled item, `disabledReason` takes its place.
+		 */
+		hint?: string;
+		/**
+		 * Heading of the group the item belongs to. Consecutive items with the same `group`
+		 * render inside one `role="group"` named by it, under a visible heading.
+		 */
+		group?: string;
+		/**
+		 * Text the search field matches instead of `label`, such as the label plus keywords.
+		 * Ignored when ContextMenu's `filter` is set.
+		 */
+		searchText?: string;
+		/** Extra CSS classes on the item's row. */
+		class?: string;
 		/** Render in the destructive/danger colour. */
 		danger?: boolean;
 		/** Render a divider instead of a clickable row. */
@@ -28,6 +52,57 @@
 		/** Nested submenu items — opens on hover, click, Enter/Space or ArrowRight. */
 		children?: ContextMenuItem[];
 	}
+
+	/**
+	 * Attributes and handlers for a custom row, passed to the `item` snippet. Spread them onto the
+	 * element that is the menu item: `<button {...props}>`. They carry its role, id, tabindex,
+	 * ARIA state, the default row class, the click/focus handlers and an attachment that
+	 * registers the element (focus and hint placement need it).
+	 */
+	export interface ContextMenuItemAttributes {
+		type: 'button';
+		role: 'menuitem';
+		id: string;
+		tabindex: -1;
+		/** `pui-ctxmenu-item` plus `danger` / `active` and the item's own `class`. */
+		class: string;
+		'data-pui-menu': string;
+		'data-index': number;
+		'aria-haspopup': 'menu' | undefined;
+		'aria-expanded': boolean | undefined;
+		'aria-controls': string | undefined;
+		'aria-keyshortcuts': string | undefined;
+		'aria-disabled': 'true' | undefined;
+		'aria-describedby': string | undefined;
+		onclick: (event: MouseEvent) => void;
+		onfocus: (event: FocusEvent) => void;
+		onblur: (event: FocusEvent) => void;
+		[key: symbol]: Attachment<HTMLElement>;
+	}
+
+	/** State of a row, passed to the `item` snippet. */
+	export interface ContextMenuItemState {
+		/** Focused, or highlighted as the search field's Enter target. */
+		active: boolean;
+		/** Has keyboard (or pointer-following) focus. */
+		focused: boolean;
+		disabled: boolean;
+		hasSubmenu: boolean;
+		submenuOpen: boolean;
+		/** 0 for the top level, 1 for a submenu, ... */
+		depth: number;
+	}
+
+	/** Argument of the `item` snippet. */
+	export interface ContextMenuItemContext {
+		item: ContextMenuItem;
+		props: ContextMenuItemAttributes;
+		state: ContextMenuItemState;
+		/** The built-in row content (icon, label, shortcut, caret), to render inside a custom row. */
+		content: Snippet;
+	}
+
+	export type ContextMenuItemSnippet = Snippet<[ContextMenuItemContext]>;
 
 	export interface ContextMenuProps {
 		/** Whether the menu is open (bindable). */
@@ -43,14 +118,44 @@
 		 * own click handler can toggle `open`.
 		 */
 		anchor?: HTMLElement | null;
-		/** Where the menu sits relative to `anchor`. Default `bottom-start`. */
+		/**
+		 * Element the menu is positioned against instead of `anchor`, such as the row or toolbar
+		 * containing the button. Focus and ARIA still go to `anchor`.
+		 */
+		positionAnchor?: HTMLElement | null;
+		/** Where the menu sits relative to `positionAnchor` / `anchor`. Default `bottom-start`. */
 		placement?: FloatingPlacement;
+		/**
+		 * Minimum distance in px from the viewport edges: a number, per-side insets
+		 * (`{ top: 64 }` below a sticky header) or a function returning either. Default 8.
+		 */
+		viewportPadding?: FloatingPadding;
+		/** Side submenus open on. They switch sides only when there is no room. Default `right`. */
+		submenuPlacement?: 'right' | 'left';
+		/**
+		 * Leave disabled items that have no `disabledReason` or `hint` out of arrow-key,
+		 * type-ahead and pointer focus. Disabled items with a reason stay reachable so it can be
+		 * read. Default false.
+		 */
+		skipDisabled?: boolean;
 		/** The items to display. */
 		items?: ContextMenuItem[];
 		/** Minimum width of the (top-level) menu. */
 		minWidth?: string;
 		/** Show a search field that filters the items, including nested ones. */
 		searchable?: boolean;
+		/**
+		 * Decides whether an item matches the search, in place of the default (the item's
+		 * `searchText`, else its label, contains the query, ignoring case). Receives the trimmed
+		 * query as typed and, for a nested item, its parent items (outermost first). Called for
+		 * nested items too; a matching parent keeps its whole submenu.
+		 */
+		filter?: (item: ContextMenuItem, query: string, parents: ContextMenuItem[]) => boolean;
+		/**
+		 * With `searchable`: characters typed while an item has focus go into the search field
+		 * instead of moving focus by type-ahead. Default false.
+		 */
+		typeToSearch?: boolean;
 		/** Placeholder and accessible name of the search field. */
 		searchPlaceholder?: string;
 		/** Shown when the search matches nothing, and announced to screen readers. */
@@ -66,25 +171,46 @@
 		 * so pass one there (e.g. `Actions for report.pdf`).
 		 */
 		label?: string;
-		/** Additional CSS classes on the menu container. */
+		/**
+		 * Render each row yourself. Receives the item, the attributes to spread onto the row
+		 * element (`ContextMenuItemAttributes`), its state and the built-in row `content`:
+		 * `{#snippet item({ item, props, state, content })}<button {...props}>{@render content()}</button>{/snippet}`.
+		 * Used for submenu rows too.
+		 */
+		item?: ContextMenuItemSnippet;
+		/**
+		 * Called when an item is chosen, before its `action`. Return `false` to cancel: the action
+		 * does not run and the menu stays open.
+		 */
+		onSelect?: (item: ContextMenuItem, event: Event) => boolean | void;
+		/**
+		 * Additional CSS classes on the menu container. Set the `--menu-*` styling custom
+		 * properties there (`--menu-max-width`, `--menu-item-white-space: normal`, ...).
+		 */
 		class?: string;
 		/** Fires whenever the menu closes (dismissed or item chosen). */
 		onClose?: () => void;
 	}
 
+	type Matcher = (item: ContextMenuItem, parents: ContextMenuItem[]) => boolean;
+
 	/**
-	 * Items whose label contains `query`. Matches inside a submenu are lifted to the top level
-	 * and labelled with their path (`New › Folder`); a matching parent keeps its whole submenu.
+	 * Items that `matches`. Matches inside a submenu are lifted to the top level and labelled
+	 * with their path (`New › Folder`); a matching parent keeps its whole submenu.
 	 */
-	function searchItems(items: ContextMenuItem[], query: string, path = ''): ContextMenuItem[] {
+	function searchItems(
+		items: ContextMenuItem[],
+		matches: Matcher,
+		parents: ContextMenuItem[] = []
+	): ContextMenuItem[] {
 		const out: ContextMenuItem[] = [];
 		for (const item of items) {
 			if (item.separator || !item.label) continue;
-			const label = path ? `${path} › ${item.label}` : item.label;
-			if (item.label.toLowerCase().includes(query)) {
-				out.push(path ? { ...item, label } : item);
+			if (matches(item, parents)) {
+				const path = parents.map((p) => p.label).join(' › ');
+				out.push(path ? { ...item, label: `${path} › ${item.label}` } : item);
 			} else if (item.children?.length) {
-				out.push(...searchItems(item.children, query, label));
+				out.push(...searchItems(item.children, matches, [...parents, item]));
 			}
 		}
 		return out;
@@ -93,8 +219,8 @@
 
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import ContextMenuList from './ContextMenuList.svelte';
-	import { floating, topLayer } from '#lib/util/Floating.js';
+	import ContextMenuList, { describeItem } from './ContextMenuList.svelte';
+	import { floating, resolvePadding, topLayer } from '#lib/util/Floating.js';
 	import { dismissable, manageFocus, syncTriggerAria } from '#lib/util/Popup.js';
 
 	let {
@@ -102,14 +228,22 @@
 		x = 0,
 		y = 0,
 		anchor = null,
+		positionAnchor = null,
 		placement = 'bottom-start',
+		viewportPadding,
+		submenuPlacement = 'right',
+		skipDisabled = false,
 		items = [],
 		minWidth = '11.25rem',
 		searchable = false,
+		filter,
+		typeToSearch = false,
 		searchPlaceholder = 'Search…',
 		noResultsText = 'No matches',
 		resultsText = (count: number) => (count === 1 ? '1 result' : `${count} results`),
 		label,
+		item: itemSnippet,
+		onSelect,
 		class: classes = '',
 		onClose
 	}: ContextMenuProps = $props();
@@ -128,9 +262,18 @@
 	let filtering = $derived(searchable && query.trim() !== '');
 
 	let visibleItems = $derived.by(() => {
-		const q = query.trim().toLowerCase();
-		return searchable && q ? searchItems(items, q) : items;
+		const q = query.trim();
+		if (!searchable || !q) return items;
+		const lower = q.toLowerCase();
+		const matches = filter
+			? (item: ContextMenuItem, parents: ContextMenuItem[]) => filter(item, q, parents)
+			: (item: ContextMenuItem) =>
+					(item.searchText ?? item.label ?? '').toLowerCase().includes(lower);
+		return searchItems(items, matches);
 	});
+
+	/** Positioned against `positionAnchor` when given, else `anchor`. */
+	let placeAt = $derived(positionAnchor ?? anchor);
 
 	/** The item Enter in the search field chooses: the first enabled leaf among the matches. */
 	let enterIndex = $derived(
@@ -170,23 +313,39 @@
 		onClose?.();
 	}
 
-	function handleSelect(item: ContextMenuItem) {
-		item.action?.();
+	function handleSelect(item: ContextMenuItem, event: Event) {
+		if (onSelect?.(item, event) === false) return;
+		if (item.action?.(event) === false) return;
 		close();
 	}
 
-	/** Top-level item buttons, in order. */
-	function topItems(): HTMLButtonElement[] {
-		const list = menuEl?.querySelector('[role="menu"]');
-		if (!list) return [];
-		return Array.from(list.children)
-			.map((li) => li.querySelector<HTMLButtonElement>('[role="menuitem"]'))
-			.filter((b): b is HTMLButtonElement => !!b);
+	/** Top-level items, in order (not those of submenus, nor ones `skipDisabled` leaves out). */
+	function topItems(): HTMLElement[] {
+		if (!menuEl) return [];
+		return Array.from(menuEl.querySelectorAll<HTMLElement>(`[data-pui-menu="${menuId}"]`)).filter(
+			(el) => {
+				const item = visibleItems[Number(el.dataset.index)];
+				return !(skipDisabled && item?.disabled && !describeItem(item));
+			}
+		);
 	}
 
-	function firstItem(): HTMLButtonElement | undefined {
-		const buttons = topItems();
-		return buttons.find((b) => b.getAttribute('aria-disabled') !== 'true') ?? buttons[0];
+	function firstItem(): HTMLElement | undefined {
+		const rows = topItems();
+		return (
+			rows.find((b) => b.getAttribute('aria-disabled') !== 'true') ??
+			rows[0] ??
+			menuEl?.querySelector<HTMLElement>('[role="menu"]') ??
+			undefined
+		);
+	}
+
+	/** With `typeToSearch`, characters typed on an item go into the search field. */
+	function typeIntoSearch(char: string): boolean {
+		if (!searchEl) return false;
+		query += char;
+		searchEl.focus({ preventScroll: true });
+		return true;
 	}
 
 	function onSearchKey(event: KeyboardEvent) {
@@ -202,7 +361,7 @@
 			// Chooses the highlighted first match (only while a search is typed).
 			event.preventDefault();
 			const first = visibleItems[enterIndex];
-			if (enterIndex >= 0 && first) handleSelect(first);
+			if (enterIndex >= 0 && first) handleSelect(first, event);
 		}
 	}
 
@@ -218,19 +377,20 @@
 			return;
 		}
 		if (!menuEl) return;
-		if (anchor) {
+		if (placeAt) {
 			placed = true;
 			return;
 		}
 		const anchorX = x;
 		const anchorY = y;
+		const pad = resolvePadding(viewportPadding);
 		const rect = menuEl.getBoundingClientRect();
-		const vw = window.innerWidth;
-		const vh = window.innerHeight;
-		let nx = anchorX;
-		let ny = anchorY;
-		if (nx + rect.width > vw - 8) nx = Math.max(8, vw - rect.width - 8);
-		if (ny + rect.height > vh - 8) ny = Math.max(8, vh - rect.height - 8);
+		const vw = document.documentElement.clientWidth;
+		const vh = document.documentElement.clientHeight;
+		let nx = Math.max(pad.left, anchorX);
+		let ny = Math.max(pad.top, anchorY);
+		if (nx + rect.width > vw - pad.right) nx = Math.max(pad.left, vw - rect.width - pad.right);
+		if (ny + rect.height > vh - pad.bottom) ny = Math.max(pad.top, vh - rect.height - pad.bottom);
 		posX = nx;
 		posY = ny;
 		placed = true;
@@ -258,7 +418,7 @@
 	// A coordinate-anchored menu can't follow what it was opened over, so scrolling or resizing
 	// closes it. An element-anchored menu follows its anchor instead.
 	$effect(() => {
-		if (!open || anchor) return;
+		if (!open || placeAt) return;
 		const onScroll = (e: Event) => {
 			if (!menuEl || !menuEl.contains(e.target as Node)) close();
 		};
@@ -287,6 +447,10 @@
 		onSelect={handleSelect}
 		{minWidth}
 		depth={0}
+		{itemSnippet}
+		{submenuPlacement}
+		{skipDisabled}
+		onType={searchable && typeToSearch ? typeIntoSearch : undefined}
 		header={searchable ? searchField : undefined}
 		emptyText={searchable && query.trim() ? noResultsText : ''}
 		onExitTop={searchable ? () => searchEl?.focus({ preventScroll: true }) : undefined}
@@ -317,14 +481,20 @@
 	<!-- Promoted to the top layer so overflow/transform ancestors cannot clip it. Unlike a
 	     body portal, the menu stays inside its subtree, so it remains usable inside a
 	     modal Dialog (everything outside an open modal is inert). -->
-	{#if anchor}
-		{@const anchorEl = anchor}
+	{#if placeAt}
+		{@const positionEl = placeAt}
+		{@const focusEl = anchor}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
 			bind:this={menuEl}
 			class="pui-ctxmenu anchored {classes}"
-			use:floating={{ anchor: () => anchorEl, placement, offset: 4 }}
-			use:dismissable={{ onDismiss: close, ignore: () => [anchorEl] }}
+			use:floating={{
+				anchor: () => positionEl,
+				placement,
+				offset: 4,
+				padding: viewportPadding
+			}}
+			use:dismissable={{ onDismiss: close, ignore: () => [focusEl] }}
 			onkeydown={onMenuKey}
 			oncontextmenu={(e) => e.preventDefault()}
 		>
