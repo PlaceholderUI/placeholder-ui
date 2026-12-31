@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { flushSync, type Snippet } from 'svelte';
+	import { flushSync, untrack, type Snippet } from 'svelte';
 	import Textbox from '#lib/form/Textbox.svelte';
 	import Checkbox from '#lib/form/Checkbox.svelte';
 	import Icon from '#lib/icon/Icon.svelte';
@@ -60,6 +60,10 @@
 		searchPlaceholder?: string;
 		/** Accessible name of the search input (default: `searchPlaceholder`, else "Search table") */
 		searchLabel?: string;
+		/** Search text the table starts with. Only used when `searchable` is set, and only read once:
+		 * later changes are ignored. It does not call `onsearch` or reset `page`, so with
+		 * `manualSearch` pass `rows` that already match it. */
+		defaultSearch?: string;
 		/** Additional CSS classes */
 		class?: string;
 		/** Enable alternating row colors */
@@ -159,6 +163,7 @@
 		searchable = false,
 		searchPlaceholder = 'Search...',
 		searchLabel = undefined,
+		defaultSearch = '',
 		class: tableClass = '',
 		striped = false,
 		notRounded = false,
@@ -280,7 +285,7 @@
 		return rem ? `calc(${px}px + ${rem}rem)` : `${px}px`;
 	});
 
-	let searchQuery = $state('');
+	let searchQuery = $state(untrack(() => defaultSearch));
 
 	let _selectionWarned = false;
 	$effect(() => {
@@ -522,8 +527,9 @@
 		else if (page < 1) page = 1;
 	});
 
-	// A new search invalidates the current page position — jump back to the first page
-	let _lastQuery = '';
+	// A new search invalidates the current page position — jump back to the first page.
+	// `defaultSearch` is the starting point, not a new search.
+	let _lastQuery = untrack(() => searchQuery);
 	$effect(() => {
 		if (searchQuery !== _lastQuery) {
 			_lastQuery = searchQuery;

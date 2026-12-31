@@ -306,6 +306,20 @@
 		/>
 	</Paper>
 
+	<Paper title="Table with Default Search">
+		<p class="description">
+			Set <code>defaultSearch</code> to start a <code>searchable</code> table with a search already applied.
+			The user can edit or clear it as usual.
+		</p>
+		<Table
+			columns={basicColumns}
+			rows={sampleUsers}
+			searchable={true}
+			searchPlaceholder="Search users..."
+			defaultSearch="engineering"
+		/>
+	</Paper>
+
 	<Paper title="Table with Buttons Snippet">
 		<Table columns={basicColumns} rows={sampleUsers} searchable={true} striped={true} hover={true}>
 			{#snippet buttons(row, index)}
