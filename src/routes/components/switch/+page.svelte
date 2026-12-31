@@ -3,34 +3,34 @@
 	import Switch from '#lib/form/Switch.svelte';
 
 	// State variables
-	let basicSwitch = false;
-	let preEnabledSwitch = true;
-	let requiredSwitch = false;
-	let disabledOffSwitch = false;
-	let disabledOnSwitch = true;
-	let errorSwitch = false;
-	let tooltipSwitch = false;
-	let iconOnlySwitch = false;
+	let basicSwitch = $state(false);
+	let preEnabledSwitch = $state(true);
+	let requiredSwitch = $state(false);
+	let disabledOffSwitch = $state(false);
+	let disabledOnSwitch = $state(true);
+	let errorSwitch = $state(false);
+	let tooltipSwitch = $state(false);
+	let iconOnlySwitch = $state(false);
 
 	// Label position example state
-	let positionRight = true;
-	let positionLeft = true;
-	let positionTop = true;
+	let positionRight = $state(true);
+	let positionLeft = $state(true);
+	let positionTop = $state(true);
 
 	// Settings example state
-	let emailNotifications = true;
-	let pushNotifications = false;
-	let darkMode = false;
-	let autoSave = true;
-	let twoFactorAuth = false;
-	let publicProfile = false;
-	let analyticsTracking = true;
+	let emailNotifications = $state(true);
+	let pushNotifications = $state(false);
+	let darkMode = $state(false);
+	let autoSave = $state(true);
+	let twoFactorAuth = $state(false);
+	let publicProfile = $state(false);
+	let analyticsTracking = $state(true);
 
 	// Feature toggles example
-	let betaFeatures = false;
-	let experimentalUI = false;
-	let advancedMode = false;
-	let debugMode = false;
+	let betaFeatures = $state(false);
+	let experimentalUI = $state(false);
+	let advancedMode = $state(false);
+	let debugMode = $state(false);
 
 	function handleBasicSwitchChange(value: boolean) {
 		console.log('Basic switch changed:', value);

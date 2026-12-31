@@ -218,6 +218,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { untrack } from 'svelte';
 	import ContextMenuList, { describeItem } from './ContextMenuList.svelte';
 	import { floating, resolvePadding, topLayer } from '#lib/util/Floating.js';
@@ -370,7 +371,7 @@
 	});
 
 	// Clamp a coordinate-anchored menu into the viewport once it's measured. Hidden until
-	// placed to avoid a flash. An element-anchored menu is placed by use:floating.
+	// placed to avoid a flash. An element-anchored menu is placed by the floating attachment.
 	$effect(() => {
 		if (!open) {
 			placed = false;
@@ -482,19 +483,23 @@
 	     body portal, the menu stays inside its subtree, so it remains usable inside a
 	     modal Dialog (everything outside an open modal is inert). -->
 	{#if placeAt}
-		{@const positionEl = placeAt}
-		{@const focusEl = anchor}
+		{const positionEl = $derived(placeAt)}
+		{const focusEl = $derived(anchor)}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
 			bind:this={menuEl}
 			class="pui-ctxmenu anchored {classes}"
-			use:floating={{
-				anchor: () => positionEl,
-				placement,
-				offset: 4,
-				padding: viewportPadding
-			}}
-			use:dismissable={{ onDismiss: close, ignore: () => [focusEl] }}
+			{@attach fromAction(
+				floating,
+				() =>
+					({
+						anchor: () => positionEl,
+						placement,
+						offset: 4,
+						padding: viewportPadding
+					}) as const
+			)}
+			{@attach fromAction(dismissable, () => ({ onDismiss: close, ignore: () => [focusEl] }))}
 			onkeydown={onMenuKey}
 			oncontextmenu={(e) => e.preventDefault()}
 		>
@@ -503,8 +508,8 @@
 	{:else}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
-			use:topLayer
-			use:dismissable={{ onDismiss: close }}
+			{@attach fromAction(topLayer)}
+			{@attach fromAction(dismissable, () => ({ onDismiss: close }))}
 			bind:this={menuEl}
 			class="pui-ctxmenu {classes}"
 			style="left: {posX}px; top: {posY}px; visibility: {placed ? 'visible' : 'hidden'};"

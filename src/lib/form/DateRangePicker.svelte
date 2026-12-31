@@ -22,6 +22,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { tick } from 'svelte';
 	import FormGroup from './FormGroup.svelte';
 	import { fade } from 'svelte/transition';
@@ -508,9 +509,7 @@
 			<button
 				type="button"
 				id={uid}
-				class="drp-input-wrap"
-				class:drp-disabled={disabled}
-				class:drp-open={showCalendar}
+				class={['drp-input-wrap', { 'drp-disabled': disabled, 'drp-open': showCalendar }]}
 				{disabled}
 				aria-haspopup="dialog"
 				aria-expanded={showCalendar}
@@ -519,7 +518,7 @@
 				bind:this={triggerElement}
 				onclick={toggleCalendar}
 			>
-				<span class="drp-display-text" class:drp-placeholder={!displayText} id={valueId}>
+				<span class={['drp-display-text', { 'drp-placeholder': !displayText }]} id={valueId}>
 					{displayText || 'Select date range'}
 				</span>
 			</button>
@@ -547,8 +546,11 @@
 				tabindex="-1"
 				bind:this={calendarElement}
 				transition:fade={{ duration: 150 }}
-				use:floating={{ anchor: () => triggerElement, placement: 'bottom-start', offset: 4 }}
-				use:clickOutside={onClickOutside}
+				{@attach fromAction(
+					floating,
+					() => ({ anchor: () => triggerElement, placement: 'bottom-start', offset: 4 }) as const
+				)}
+				{@attach fromAction(clickOutside, () => onClickOutside)}
 			>
 				<!-- Month navigation (one set of buttons, so focus survives the year picker toggle) -->
 				<div class="month-buttons">
@@ -592,10 +594,14 @@
 						{#each getYearRange() as year}
 							<button
 								type="button"
-								class="year-button"
-								class:selected={focusedMonth.year() === year}
-								class:current-year={todayDate.year() === year}
-								class:disabled={!isYearInRange(year)}
+								class={[
+									'year-button',
+									{
+										selected: focusedMonth.year() === year,
+										'current-year': todayDate.year() === year,
+										disabled: !isYearInRange(year)
+									}
+								]}
 								disabled={!isYearInRange(year)}
 								aria-pressed={focusedMonth.year() === year}
 								onclick={() => selectYear(year)}
@@ -742,7 +748,7 @@
 
 	/* ---- Calendar ---- */
 
-	/* Position and top-layer promotion come from use:floating */
+	/* Position and top-layer promotion come from the floating attachment */
 	.calendar {
 		width: 19rem;
 		text-align: center;

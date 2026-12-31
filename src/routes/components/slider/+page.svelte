@@ -3,27 +3,27 @@
 	import Slider from '#lib/form/Slider.svelte';
 
 	// Basic sliders
-	let basicValue = 50;
-	let customRangeValue = 25;
-	let stepValue = 50;
-	let zoomValue = 100;
+	let basicValue = $state(50);
+	let customRangeValue = $state(25);
+	let stepValue = $state(50);
+	let zoomValue = $state(100);
 
 	// With value display
-	let volumeValue = 70;
-	let brightnessValue = 80;
-	let percentValue = 45;
+	let volumeValue = $state(70);
+	let brightnessValue = $state(80);
+	let percentValue = $state(45);
 
 	// States
-	let disabledValue = 30;
-	let errorValue = 20;
-	let requiredValue = 60;
+	let disabledValue = $state(30);
+	let errorValue = $state(20);
+	let requiredValue = $state(60);
 
 	// Practical examples
-	let priceMin = 100;
-	let priceMax = 500;
-	let quality = 3;
-	let opacity = 100;
-	let fontSize = 16;
+	let priceMin = $state(100);
+	let priceMax = $state(500);
+	let quality = $state(3);
+	let opacity = $state(100);
+	let fontSize = $state(16);
 
 	function formatCurrency(value: number) {
 		return `$${value}`;

@@ -19,7 +19,9 @@
  * ```
  *
  * For server-side rendering (and to avoid a flash of the default palette) put
- * `themeToCss(config)` into a `<style>` tag in your `app.html` / root layout.
+ * `themeToCss(config)` into a `<style>` tag in your `app.html` or root layout
+ * (`<svelte:head>`). The library's defaults have zero specificity (`:where(:root)`),
+ * so the generated rules win wherever the tag sits relative to its stylesheets.
  */
 import { themeState } from './theme.svelte.js';
 

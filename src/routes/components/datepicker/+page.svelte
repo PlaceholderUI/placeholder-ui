@@ -3,15 +3,15 @@
 	import DatePicker from '#lib/form/DatePicker.svelte';
 	import dayjs from 'dayjs';
 
-	let basicDate = '';
-	let requiredDate = '';
-	let disabledDate = '2024-01-15';
-	let prefilledDate = dayjs().format('YYYY-MM-DD');
-	let minimalDate = '';
-	let minMaxDate = '';
-	let pastOnlyDate = '';
-	let futureOnlyDate = '';
-	let tooltipDate = '';
+	let basicDate = $state('');
+	let requiredDate = $state('');
+	let disabledDate = $state('2024-01-15');
+	let prefilledDate = $state(dayjs().format('YYYY-MM-DD'));
+	let minimalDate = $state('');
+	let minMaxDate = $state('');
+	let pastOnlyDate = $state('');
+	let futureOnlyDate = $state('');
+	let tooltipDate = $state('');
 
 	// Min/max date examples
 	const today = dayjs();

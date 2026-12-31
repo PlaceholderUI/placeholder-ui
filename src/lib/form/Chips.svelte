@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import type { ComboBoxItem } from '#lib/models/ComboBoxItem.js';
 	import type { ButtonVariant } from '#lib/ui/ButtonVariant.js';
 	import FormGroup from '#lib/form/FormGroup.svelte';
@@ -115,16 +116,23 @@
 			aria-required={!multiple && required ? 'true' : undefined}
 			aria-invalid={showError ? 'true' : undefined}
 			aria-describedby={hasError ? errorId : undefined}
-			use:rovingFocus={{ items: multiple ? '' : '[role="radio"]', activateOnFocus: true }}
+			{@attach fromAction(rovingFocus, () => ({
+				items: multiple ? '' : '[role="radio"]',
+				activateOnFocus: true
+			}))}
 		>
 			{#each options as option}
-				{@const checked = multiple ? values.includes(option.value) : option.value === value}
-				{@const hasSelection = multiple ? values.length > 0 : value !== undefined}
-				{@const chipVariant = checked
-					? (selectedVariant ?? variant)
-					: deselectedVariant && (multiple || hasSelection)
-						? deselectedVariant
-						: variant}
+				{const checked = $derived(
+					multiple ? values.includes(option.value) : option.value === value
+				)}
+				{const hasSelection = $derived(multiple ? values.length > 0 : value !== undefined)}
+				{const chipVariant = $derived(
+					checked
+						? (selectedVariant ?? variant)
+						: deselectedVariant && (multiple || hasSelection)
+							? deselectedVariant
+							: variant
+				)}
 				<div class="flex">
 					<!-- One element for both states, so it keeps keyboard focus when toggled -->
 					<Button

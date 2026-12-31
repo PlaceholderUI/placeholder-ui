@@ -169,8 +169,8 @@
 </script>
 
 {#snippet optionRow(option: ComboBoxItem, globalIndex: number)}
-	{@const localClasses = [selectedIndex === globalIndex ? 'selected p-2' : 'p-2']}
-	{@const selected = isSelected(option)}
+	{const localClasses = $derived([selectedIndex === globalIndex ? 'selected p-2' : 'p-2'])}
+	{const selected = $derived(isSelected(option))}
 	<!-- Not focusable: focus stays in the host field, which points at the highlighted option
 	     with aria-activedescendant. Clicks still select (see the mousedown handler below). -->
 	<button
@@ -188,7 +188,7 @@
 		}}
 	>
 		{#if option.component}
-			{@const Component = option.component}
+			{const Component = $derived(option.component)}
 			<Component {option} {...option.componentProps} />
 		{:else if item && !option.isAddNew}
 			{@render item(option, {
@@ -245,7 +245,7 @@
 			{#if showList}
 				{#each groupedOptions as group, groupIndex}
 					{#if group.label?.length && group.showGroupName !== false}
-						{@const headingId = `${listboxId}-group-${groupIndex}`}
+						{const headingId = $derived(`${listboxId}-group-${groupIndex}`)}
 						<div role="group" aria-labelledby={headingId}>
 							<div class="group-label" id={headingId} role="presentation">{group.label}</div>
 							{#each group.items as option, localIndex}

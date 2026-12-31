@@ -44,6 +44,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import type { Snippet } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import { findFixedContainingBlock, supportsPopover, topLayer } from '#lib/util/Floating.js';
@@ -577,7 +578,7 @@
 		const tooltip = tooltipElement;
 		const reference = referenceElement;
 
-		// The tooltip is promoted to the top layer (use:topLayer), where left/top
+		// The tooltip is promoted to the top layer (the topLayer attachment), where left/top
 		// always resolve against the viewport — inside a modal Dialog included.
 		// Only the no-Popover-API fallback has to correct for a transformed
 		// ancestor. Resolved once per open rather than per reposition: walking the
@@ -724,13 +725,12 @@
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 		<div
 			bind:this={tooltipElement}
-			class="tooltip-v2-floating"
-			class:is-positioned={positioned}
+			class={['tooltip-v2-floating', { 'is-positioned': positioned }]}
 			style="{tooltipStyle} max-width: {maxWidth};"
 			data-placement={actualPlacement}
 			id={tooltipId}
 			role="tooltip"
-			use:topLayer
+			{@attach fromAction(topLayer)}
 			transition:fade={{ duration: 150 }}
 			onpointerenter={handleTooltipPointerEnter}
 			onpointerleave={handleTooltipPointerLeave}

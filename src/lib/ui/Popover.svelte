@@ -39,6 +39,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import type { Snippet } from 'svelte';
 	import { createAttachmentKey } from 'svelte/attachments';
 	import Button from './Button.svelte';
@@ -381,30 +382,33 @@
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<!-- svelte-ignore a11y_mouse_events_have_key_events -->
 		<!-- Rendered in the top layer so a scrolling Dialog body cannot clip it.
-		     data-placement (set by use:floating, after any flip) drives the arrow. -->
+		     data-placement (set by the floating attachment, after any flip) drives the arrow. -->
 		<div
 			id={panelId}
-			class="popover-content {contentClass}"
-			class:no-arrow={!arrow}
+			class={[`popover-content ${contentClass}`, { 'no-arrow': !arrow }]}
 			role={isClick ? 'dialog' : undefined}
 			aria-label={isClick && !dialogLabelledBy() ? (ariaLabel ?? label) : undefined}
 			aria-labelledby={dialogLabelledBy()}
 			data-placement={position}
 			bind:this={contentElement}
-			use:floating={{
-				anchor: resolveTrigger,
-				placement: position,
-				offset: arrow ? 6 : 4,
-				padding: viewportPadding
-			}}
-			use:dismissable={{
+			{@attach fromAction(
+				floating,
+				() =>
+					({
+						anchor: resolveTrigger,
+						placement: position,
+						offset: arrow ? 6 : 4,
+						padding: viewportPadding
+					}) as const
+			)}
+			{@attach fromAction(dismissable, () => ({
 				onDismiss: handleDismiss,
 				ignore: () => [anchor && !wrapper ? resolveTrigger() : popoverElement]
-			}}
-			use:focusReturn={{
+			}))}
+			{@attach fromAction(focusReturn, () => ({
 				returnTo: focusTarget,
 				initialFocus: isClick && focusContent
-			}}
+			}))}
 			onclick={(e) => e.stopPropagation()}
 			onfocusout={handleContentFocusOut}
 			onmouseenter={handleContentMouseEnter}
@@ -476,7 +480,7 @@
 		display: contents;
 	}
 
-	/* Position and top-layer promotion come from use:floating */
+	/* Position and top-layer promotion come from the floating attachment */
 	.popover-content {
 		display: block;
 		padding: var(--popover-padding, 0);

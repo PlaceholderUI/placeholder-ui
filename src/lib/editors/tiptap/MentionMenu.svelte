@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { announce } from '#lib/util/Announce.js';
 	import { floating } from '#lib/util/Floating.js';
 	import type { MentionMenuState } from './mentions.svelte.js';
@@ -50,7 +51,10 @@
 	<div
 		bind:this={panel}
 		class="pui-mention-menu"
-		use:floating={{ anchor: menu.anchor, placement: 'bottom-start', offset: 4 }}
+		{@attach fromAction(
+			floating,
+			() => ({ anchor: menu.anchor, placement: 'bottom-start', offset: 4 }) as const
+		)}
 	>
 		{#if menu.items.length}
 			<ul id={menu.id} role="listbox" aria-label="Suggestions">
@@ -62,7 +66,7 @@
 						id="{menu.id}-{index}"
 						role="option"
 						aria-selected={index === menu.active}
-						class:active={index === menu.active}
+						class={{ active: index === menu.active }}
 						onmousedown={(event) => event.preventDefault()}
 						onmousemove={() => menu.highlight(index)}
 						onclick={() => menu.select(index)}

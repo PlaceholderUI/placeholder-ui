@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { clickOutside } from '#lib/util/ClickOutside.js';
 	import { floating } from '#lib/util/Floating.js';
 	import type {
@@ -459,7 +460,7 @@
 							{core.preloading ? 'Loading...' : placeholder}
 						</span>
 					{:else if rawValue?.selectedComponent}
-						{@const DisplayComponent = rawValue.selectedComponent}
+						{const DisplayComponent = $derived(rawValue.selectedComponent)}
 						<!-- The custom display can hold extra text (email, status); name it by the label -->
 						<span id="{uid}-value" hidden>{rawValue.label}</span>
 						<DisplayComponent option={rawValue} {...rawValue.selectedComponentProps} />
@@ -491,9 +492,13 @@
 		<!-- Rendered in the top layer so a scrolling Dialog body cannot clip it -->
 		<div
 			class="select-panel"
-			use:floating={{ anchor: () => containerElement, placement: 'bottom-start', matchWidth: true }}
+			{@attach fromAction(
+				floating,
+				() =>
+					({ anchor: () => containerElement, placement: 'bottom-start', matchWidth: true }) as const
+			)}
 		>
-			<div class="select-panel-inner" use:clickOutside={closePopover}>
+			<div class="select-panel-inner" {@attach fromAction(clickOutside, () => closePopover)}>
 				<ComboBoxMulti
 					bind:this={comboBoxEl}
 					bind:activeDescendant
@@ -593,7 +598,7 @@
 		right: 0.4rem;
 	}
 
-	/* Position, width and top-layer promotion come from use:floating */
+	/* Position, width and top-layer promotion come from the floating attachment */
 	.select-panel {
 		z-index: 70;
 		border-top-left-radius: 0;

@@ -239,7 +239,7 @@
 
 {#snippet itemActions(item: SidenavItem)}
 	{#if item.actions && item.actions.length > 0}
-		<span class="nav-actions" class:always={actionsVisible === 'always'}>
+		<span class={['nav-actions', { always: actionsVisible === 'always' }]}>
 			{#each item.actions as action, index}
 				<ActionIcon
 					svg={action.iconSvg}
@@ -261,10 +261,10 @@
 		{/if}
 		<ul class="nav-list">
 			{#each section.items as item, itemIndex}
-				{@const subListId = `${uid}-${key}-${sectionIndex}-${itemIndex}-items`}
-				{@const hasChildren = !!item.items && item.items.length > 0}
+				{const subListId = $derived(`${uid}-${key}-${sectionIndex}-${itemIndex}-items`)}
+				{const hasChildren = $derived(!!item.items && item.items.length > 0)}
 				<li class="nav-item">
-					<div class="nav-item-row" class:active={item.active}>
+					<div class={['nav-item-row', { active: item.active }]}>
 						{#if item.href && !(item.items && item.items.length > 0)}
 							<Link
 								href={item.href}
@@ -280,9 +280,7 @@
 						{:else}
 							<button
 								type="button"
-								class="nav-link"
-								class:active={item.active}
-								class:has-children={hasChildren}
+								class={['nav-link', { active: item.active, 'has-children': hasChildren }]}
 								aria-current={item.active ? 'true' : undefined}
 								aria-expanded={hasChildren ? isExpanded(item.label) : undefined}
 								aria-controls={hasChildren && isExpanded(item.label) ? subListId : undefined}
@@ -307,7 +305,7 @@
 						<ul class="sub-nav-list" id={subListId} transition:slide={{ duration: 200 }}>
 							{#each item.items as subItem}
 								<li class="sub-nav-item">
-									<div class="nav-item-row" class:active={subItem.active}>
+									<div class={['nav-item-row', { active: subItem.active }]}>
 										{#if subItem.href}
 											<Link
 												href={subItem.href}
@@ -323,8 +321,7 @@
 										{:else}
 											<button
 												type="button"
-												class="sub-nav-link"
-												class:active={subItem.active}
+												class={['sub-nav-link', { active: subItem.active }]}
 												aria-current={subItem.active ? 'true' : undefined}
 												onclick={() => handleLinkClick(subItem)}
 											>
@@ -361,9 +358,10 @@
 	<!-- Drawer (Escape is handled on the window, so the dialog needs no key handler of its own) -->
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<div
-		class="drawer {className}"
-		class:drawer-left={position === 'left'}
-		class:drawer-right={position === 'right'}
+		class={[
+			`drawer ${className}`,
+			{ 'drawer-left': position === 'left', 'drawer-right': position === 'right' }
+		]}
 		style="--drawer-width: {width};"
 		transition:fly={{ x: flyDirection, duration: 250, opacity: 1 }}
 		bind:this={drawerEl}

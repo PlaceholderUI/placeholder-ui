@@ -24,10 +24,10 @@
 		iconAlertTriangle
 	} from '#lib/icon/index.js';
 
-	let clickCount = 0;
-	let lastAction = '';
-	let isLoading = false;
-	let actionLog: string[] = [];
+	let clickCount = $state(0);
+	let lastAction = $state('');
+	let isLoading = $state(false);
+	let actionLog: string[] = $state([]);
 
 	function handleAction(action: string) {
 		clickCount++;

@@ -206,8 +206,10 @@
 					<div class="option-row" role="group" aria-labelledby="{uid}-style">
 						{#each variants as option (option.value)}
 							<button
-								class="editor-button editor-button-{option.value} editor-button-sm option-button"
-								class:selected={variant === option.value}
+								class={[
+									`editor-button editor-button-${option.value} editor-button-sm option-button`,
+									{ selected: variant === option.value }
+								]}
 								aria-pressed={variant === option.value}
 								onclick={() => (variant = option.value)}
 								type="button"
@@ -223,8 +225,7 @@
 					<div class="option-row" role="group" aria-labelledby="{uid}-size">
 						{#each sizes as option (option.value)}
 							<button
-								class="size-button"
-								class:active={size === option.value}
+								class={['size-button', { active: size === option.value }]}
 								aria-pressed={size === option.value}
 								onclick={() => (size = option.value)}
 								type="button"

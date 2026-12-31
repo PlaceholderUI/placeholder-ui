@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import type { NavbarItem } from '../models/NavbarItem.js';
 	import Link from '../ui/Link.svelte';
 	import Icon from '../icon/Icon.svelte';
@@ -40,7 +41,7 @@
 </script>
 
 {#if 'component' in item}
-	{@const Component = item.component}
+	{const Component = $derived(item.component)}
 	<Component {...item.componentProps} />
 {:else if 'href' in item}
 	<Link
@@ -56,7 +57,7 @@
 	</Link>
 {:else}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="navbar-parent" use:clickOutside={close} {onkeydown}>
+	<div class="navbar-parent" {@attach fromAction(clickOutside, () => close)} {onkeydown}>
 		<button
 			bind:this={trigger}
 			type="button"
@@ -85,8 +86,7 @@
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
 				id={submenuId}
-				class="navbar-submenu"
-				class:flyout={depth > 0}
+				class={['navbar-submenu', { flyout: depth > 0 }]}
 				style={item.submenuWidth
 					? `width: ${item.submenuWidth}; min-width: ${item.submenuWidth};`
 					: ''}

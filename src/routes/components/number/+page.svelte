@@ -2,16 +2,16 @@
 	import Paper from '#lib/display/Paper.svelte';
 	import Number from '#lib/form/Number.svelte';
 
-	let basicValue: number | undefined = undefined;
-	let minMaxValue: number | undefined = 50;
-	let stepValue: number | undefined = 0;
-	let requiredValue: number | undefined = undefined;
-	let disabledValue: number | undefined = 123;
-	let errorValue: number | undefined = undefined;
-	let feeValue: number | undefined = 14580.456;
-	let rateValue: number | undefined = 0.125;
-	let neverValue: number | undefined = 150;
-	let quantityValue: number | undefined = undefined;
+	let basicValue: number | undefined = $state(undefined);
+	let minMaxValue: number | undefined = $state(50);
+	let stepValue: number | undefined = $state(0);
+	let requiredValue: number | undefined = $state(undefined);
+	let disabledValue: number | undefined = $state(123);
+	let errorValue: number | undefined = $state(undefined);
+	let feeValue: number | undefined = $state(14580.456);
+	let rateValue: number | undefined = $state(0.125);
+	let neverValue: number | undefined = $state(150);
+	let quantityValue: number | undefined = $state(undefined);
 </script>
 
 <div class="page-header">

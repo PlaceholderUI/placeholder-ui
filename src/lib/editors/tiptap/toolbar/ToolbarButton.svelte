@@ -67,7 +67,7 @@
 </script>
 
 <button
-	class="toolbar-button"
+	class={['toolbar-button', { active: active || pressed }]}
 	type="button"
 	{tabindex}
 	{onclick}
@@ -77,7 +77,6 @@
 	aria-pressed={pressed}
 	aria-expanded={expanded}
 	aria-haspopup={haspopup}
-	class:active={active || pressed}
 >
 	<!-- Decorative: Icon is aria-hidden when it has no label; the name comes from aria-label -->
 	<Icon svg={icon} size="20" />

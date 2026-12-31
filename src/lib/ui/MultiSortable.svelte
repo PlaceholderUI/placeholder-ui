@@ -89,6 +89,7 @@
 </script>
 
 <script lang="ts" generics="T">
+	import { fromAction } from 'svelte/attachments';
 	import { tick, untrack } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { draggable, droppable, type DragContext } from '#lib/util/DragDrop.js';
@@ -496,14 +497,18 @@
 <svelte:element
 	this={as}
 	bind:this={container}
-	class="pui-msortable {direction} {classes}"
-	class:is-empty={items.length === 0}
-	class:is-list={as === 'ul' || as === 'ol'}
-	class:is-table={as === 'tbody'}
+	class={[
+		`pui-msortable ${direction} ${classes}`,
+		{
+			'is-empty': items.length === 0,
+			'is-list': as === 'ul' || as === 'ol',
+			'is-table': as === 'tbody'
+		}
+	]}
 	role={as === 'div' ? 'list' : undefined}
 	aria-label={label}
-	use:sortableInstructions={{ id: instructionsId, text: instructionsText }}
-	use:droppable={{
+	{@attach fromAction(sortableInstructions, () => ({ id: instructionsId, text: instructionsText }))}
+	{@attach fromAction(droppable, () => ({
 		accepts: TYPE,
 		canDrop: (ctx) => accepts(ctx as DragContext<MultiSortablePayload>),
 		onDragOver: (ctx, e) => handleDragOver(e, ctx as DragContext<MultiSortablePayload>),
@@ -511,19 +516,23 @@
 			dropIndex = null;
 		},
 		onDrop: (ctx) => handleDrop(ctx as DragContext<MultiSortablePayload>)
-	}}
+	}))}
 >
 	{#each items as item, i (getKey(item, i))}
 		<svelte:element
 			this={itemTag}
-			class="pui-msortable-item"
-			class:is-dragging={draggingIndex === i}
-			class:drop-before={dropIndex === i && dropPosition === 'before' && draggingIndex !== i}
-			class:drop-after={dropIndex === i && dropPosition === 'after' && draggingIndex !== i}
-			class:is-grabbed={grabbedIndex === i}
+			class={[
+				'pui-msortable-item',
+				{
+					'is-dragging': draggingIndex === i,
+					'drop-before': dropIndex === i && dropPosition === 'before' && draggingIndex !== i,
+					'drop-after': dropIndex === i && dropPosition === 'after' && draggingIndex !== i,
+					'is-grabbed': grabbedIndex === i
+				}
+			]}
 			role={itemTag === 'div' ? 'listitem' : undefined}
 			animate:flip={{ duration: flipDuration }}
-			use:sortableKeyboard={{
+			{@attach fromAction(sortableKeyboard, () => ({
 				handle,
 				enabled: keyboard && !disabled,
 				describedby: instructionsId,
@@ -531,8 +540,8 @@
 				label: () => labelAt(i),
 				onkeydown: (e) => onItemKeydown(e, i),
 				onfocusout: onItemFocusout
-			}}
-			use:draggable={{
+			}))}
+			{@attach fromAction(draggable, () => ({
 				payload: {
 					sortableId: SORTABLE_ID,
 					index: i,
@@ -552,7 +561,7 @@
 					draggingIndex = null;
 					dropIndex = null;
 				}
-			}}
+			}))}
 		>
 			{@render children(item, i, draggingIndex === i || grabbedIndex === i)}
 		</svelte:element>

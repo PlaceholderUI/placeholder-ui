@@ -1,7 +1,11 @@
 <script lang="ts">
 	import type { ComboBoxItem } from '#lib/index.js';
 
-	export let option: ComboBoxItem;
+	interface Props {
+		option: ComboBoxItem;
+	}
+
+	let { option }: Props = $props();
 </script>
 
 <div>

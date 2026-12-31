@@ -415,8 +415,7 @@
 	class={containerClass}
 >
 	<div
-		class="cron-builder {classes}"
-		class:disabled
+		class={[`cron-builder ${classes}`, { disabled }]}
 		role="group"
 		aria-labelledby={label ? `${uid}-label` : undefined}
 		aria-describedby={errorId}
@@ -448,8 +447,7 @@
 						{#each weekDays as day}
 							<button
 								type="button"
-								class="weekday-btn"
-								class:selected={weeklyDays.includes(day.value)}
+								class={['weekday-btn', { selected: weeklyDays.includes(day.value) }]}
 								aria-pressed={weeklyDays.includes(day.value)}
 								aria-label={day.label}
 								onclick={() => toggleWeekday(day.value)}

@@ -285,6 +285,7 @@
 </script>
 
 <script lang="ts" generics="T">
+	import { fromAction } from 'svelte/attachments';
 	import { tick, untrack } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { draggable, droppable, type DragContext } from '#lib/util/DragDrop.js';
@@ -591,12 +592,13 @@
 <svelte:element
 	this={as}
 	bind:this={container}
-	class="pui-sortable {direction} {classes}"
-	class:is-list={as === 'ul' || as === 'ol'}
-	class:is-table={as === 'tbody'}
+	class={[
+		`pui-sortable ${direction} ${classes}`,
+		{ 'is-list': as === 'ul' || as === 'ol', 'is-table': as === 'tbody' }
+	]}
 	role={as === 'div' ? 'list' : undefined}
-	use:sortableInstructions={{ id: instructionsId, text: instructionsText }}
-	use:droppable={{
+	{@attach fromAction(sortableInstructions, () => ({ id: instructionsId, text: instructionsText }))}
+	{@attach fromAction(droppable, () => ({
 		accepts: TYPE,
 		canDrop: (ctx) => isOwnDrag(ctx as DragContext<SortablePayload>),
 		onDragOver: (ctx, e) => handleDragOver(e, ctx as DragContext<SortablePayload>),
@@ -604,19 +606,23 @@
 			dropSlot = null;
 		},
 		onDrop: (ctx) => handleDrop(ctx as DragContext<SortablePayload>)
-	}}
+	}))}
 >
 	{#each items as item, i (getKey(item, i))}
 		<svelte:element
 			this={itemTag}
-			class="pui-sortable-item"
-			class:is-dragging={draggingIndex === i}
-			class:is-grabbed={grabbedIndex === i}
-			class:drop-before={markerSlot === i}
-			class:drop-after={markerSlot === items.length && i === items.length - 1}
+			class={[
+				'pui-sortable-item',
+				{
+					'is-dragging': draggingIndex === i,
+					'is-grabbed': grabbedIndex === i,
+					'drop-before': markerSlot === i,
+					'drop-after': markerSlot === items.length && i === items.length - 1
+				}
+			]}
 			role={itemTag === 'div' ? 'listitem' : undefined}
 			animate:flip={{ duration: flipDuration }}
-			use:sortableKeyboard={{
+			{@attach fromAction(sortableKeyboard, () => ({
 				handle,
 				enabled: keyboard && !disabled,
 				describedby: instructionsId,
@@ -624,8 +630,8 @@
 				label: () => labelAt(i),
 				onkeydown: (e) => onItemKeydown(e, i),
 				onfocusout: onItemFocusout
-			}}
-			use:draggable={{
+			}))}
+			{@attach fromAction(draggable, () => ({
 				payload: { sortableId: SORTABLE_ID, index: i } satisfies SortablePayload,
 				type: TYPE,
 				source: SORTABLE_ID,
@@ -644,7 +650,7 @@
 					dragSnapshot = null;
 					dropSlot = null;
 				}
-			}}
+			}))}
 		>
 			{@render children(item, i, draggingIndex === i || grabbedIndex === i)}
 		</svelte:element>

@@ -131,7 +131,10 @@
 	}
 </script>
 
-<div bind:this={rootEl} class="string-array-builder {classes}" class:reorderable={!disableReorder}>
+<div
+	bind:this={rootEl}
+	class={[`string-array-builder ${classes}`, { reorderable: !disableReorder }]}
+>
 	{#if label}
 		<!-- The label names the whole builder (a group), not a single field -->
 		<FormGroup {label} id={uid} labelFor={false}>
@@ -203,8 +206,7 @@
 				<input
 					bind:this={valueInputEl}
 					type="text"
-					class="item-input new-input"
-					class:error={isDuplicateNewValue}
+					class={['item-input new-input', { error: isDuplicateNewValue }]}
 					value={newValue}
 					oninput={(e) => (newValue = e.currentTarget.value)}
 					{placeholder}

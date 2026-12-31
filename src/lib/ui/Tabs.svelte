@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import type { ComboBoxItem } from '#lib/models/ComboBoxItem.js';
 	import Tooltip, { type TooltipLocation } from '#lib/ui/Tooltip.svelte';
 	import { beforeMatch } from '#lib/util/BeforeMatch.js';
@@ -161,8 +162,8 @@
 <div class="tabs-scroll" bind:this={scrollRef}>
 	<div class="tabs" role="tablist" aria-label={ariaLabel} bind:this={containerRef}>
 		{#each tabOptions as option, index}
-			{@const isSelected = option.value === activeTab}
-			{@const hasPanel = !!panel && (isSelected || renderHidden)}
+			{const isSelected = $derived(option.value === activeTab)}
+			{const hasPanel = $derived(!!panel && (isSelected || renderHidden))}
 
 			{#if index > 0 && (option.groupName ?? '') !== (tabOptions[index - 1].groupName ?? '')}
 				<span class="tab-divider" aria-hidden="true"></span>
@@ -202,7 +203,7 @@
 	<!-- One wrapper: hidden="until-found" panels still get an (empty) box, which would add gaps -->
 	<div class="tab-panels">
 		{#each tabOptions as option, index (option.value)}
-			{@const isSelected = option.value === activeTab}
+			{const isSelected = $derived(option.value === activeTab)}
 			{#if isSelected || renderHidden}
 				<div
 					class="tab-panel"
@@ -211,7 +212,7 @@
 					aria-labelledby={tabId(index)}
 					tabindex="0"
 					hidden={isSelected ? undefined : option.disabled ? true : 'until-found'}
-					use:beforeMatch={() => setValue(option.value)}
+					{@attach fromAction(beforeMatch, () => () => setValue(option.value))}
 				>
 					{@render panel(option, isSelected)}
 				</div>

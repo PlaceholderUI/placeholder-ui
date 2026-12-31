@@ -78,12 +78,12 @@
 				onChange={() => (lastChange = `Reordered: ${tasks.map((t) => t.title).join(', ')}`)}
 			>
 				{#snippet children(task, _i, dragging)}
-					<div class="task" class:dragging>
+					<div class={['task', { dragging }]}>
 						<span class="grip">
 							<Icon svg={iconGripVertical} size="18px" />
 						</span>
 						<input type="checkbox" bind:checked={task.done} />
-						<span class="title" class:done={task.done}>{task.title}</span>
+						<span class={['title', { done: task.done }]}>{task.title}</span>
 						<button
 							class="trash"
 							onclick={() => removeTask(task.id)}

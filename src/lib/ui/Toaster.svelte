@@ -25,6 +25,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { themeState } from '#lib/theme.svelte.js';
 	import { supportsPopover, topLayer } from '#lib/util/Floating.js';
 	import { Toaster } from 'svelte-sonner';
@@ -47,7 +48,7 @@
 	/**
 	 * Keeps toasts visible and usable while a modal `<dialog>` is open.
 	 *
-	 * The host is a top-layer popover (`use:topLayer`), so it paints above page content. A
+	 * The host is a top-layer popover (`the topLayer attachment`), so it paints above page content. A
 	 * modal dialog opened later lands above it in the top layer, and makes everything outside
 	 * itself inert — toasts would be hidden behind the backdrop and unclickable. So whenever
 	 * the set of open modals changes, the host moves into the topmost modal (which keeps it
@@ -103,6 +104,11 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="pui-toaster-host" use:topLayer use:followModals onmousedown={stopMousedown}>
+<div
+	class="pui-toaster-host"
+	{@attach fromAction(topLayer)}
+	{@attach fromAction(followModals)}
+	onmousedown={stopMousedown}
+>
 	<Toaster theme={resolvedTheme} {richColors} {...rest} />
 </div>

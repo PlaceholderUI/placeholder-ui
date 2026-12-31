@@ -133,6 +133,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { tick, type Snippet } from 'svelte';
 	import { createAttachmentKey } from 'svelte/attachments';
 	import Icon from '#lib/icon/Icon.svelte';
@@ -523,10 +524,10 @@
 	{#if item.separator}
 		<li class="pui-ctxmenu-sep" role="separator"></li>
 	{:else}
-		{@const description = describeItem(item)}
-		{@const keyShortcut = toKeyShortcut(item.shortcut)}
-		{@const submenuOpen = hasSubmenu(item) && hoverIndex === i}
-		{@const props = rowProps(item, i, submenuOpen)}
+		{const description = $derived(describeItem(item))}
+		{const keyShortcut = $derived(toKeyShortcut(item.shortcut))}
+		{const submenuOpen = $derived(hasSubmenu(item) && hoverIndex === i)}
+		{const props = $derived(rowProps(item, i, submenuOpen))}
 		{#snippet content()}
 			<span class="pui-ctxmenu-ico">
 				{#if item.icon}<Icon svg={item.icon} size="1rem" />{/if}
@@ -573,7 +574,7 @@
 			{/if}
 
 			{#if submenuOpen}
-				<div class="pui-ctxmenu-submenu" class:flip-left={submenuLeft} bind:this={submenuEl}>
+				<div class={['pui-ctxmenu-submenu', { 'flip-left': submenuLeft }]} bind:this={submenuEl}>
 					<Self
 						id={submenuId(i)}
 						labelledby={itemId(i)}
@@ -630,12 +631,15 @@
 	</ul>
 
 	{#if hintIndex !== null}
-		{@const index = hintIndex}
+		{const index = $derived(hintIndex)}
 		<!-- Visual copy of the hint; screen readers get it from aria-describedby. -->
 		<div
 			class="pui-ctxmenu-reason"
 			aria-hidden="true"
-			use:floating={{ anchor: () => buttonEls[index], placement: 'right', offset: 8 }}
+			{@attach fromAction(
+				floating,
+				() => ({ anchor: () => buttonEls[index], placement: 'right', offset: 8 }) as const
+			)}
 		>
 			{describeItem(items[index])}
 		</div>
@@ -779,7 +783,7 @@
 		border: 0;
 	}
 
-	/* Position and top-layer promotion come from use:floating */
+	/* Position and top-layer promotion come from the floating attachment */
 	.pui-ctxmenu-reason {
 		max-width: 16rem;
 		padding: 0.375rem 0.5rem;

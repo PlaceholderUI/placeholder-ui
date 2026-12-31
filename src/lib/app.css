@@ -18,9 +18,13 @@
  *   Each color has the same roles: base fill, hover fill, pressed fill,
  *   text on page/paper surfaces (-text-color), and foreground on its filled
  *   controls (-contrast-color). Text and contrast colors are independent.
+ *
+ * The defaults are wrapped in :where() so they have zero specificity: any rule a
+ * consumer writes for these properties (`:root`, `html`, `.dark`, ...) wins, wherever
+ * its stylesheet sits relative to this one.
  */
 
-:root {
+:where(:root) {
 	/* ---- Typography ---- */
 	--ui-font-family:
 		ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif, 'Apple Color Emoji',
@@ -119,19 +123,20 @@
    aren't validated when parsed, so a second declaration in the rule above wouldn't fall back:
    older browsers would keep the dvh value and drop every height that uses it. Hence @supports. */
 @supports (height: 100dvh) {
-	:root {
+	:where(:root) {
 		--page-content-height: calc(100dvh - var(--header-height));
 	}
 }
 
 /* The `site` Navbar variant is a taller marketing header. Raising the token here (rather than
    on the header itself) keeps --page-content-height, Sidenav and Drawer in step with it.
-   :where() keeps specificity at :root level so a consumer's own --header-height still wins. */
-:root:where(:has(.pui-navbar.site)) {
+   :where() keeps it at zero specificity like the defaults above, so a consumer's own
+   --header-height still wins. */
+:where(:root:has(.pui-navbar.site)) {
 	--header-height: 4.25rem;
 }
 
-.dark {
+:where(.dark) {
 	--input-bg: rgb(33, 37, 41);
 	--page-bg: rgb(11, 14, 18);
 	--text-color: rgb(221, 221, 221);

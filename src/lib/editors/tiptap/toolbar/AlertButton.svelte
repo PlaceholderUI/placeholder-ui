@@ -112,8 +112,7 @@
 					<div class="variant-grid" role="group" aria-labelledby={variantLabelId}>
 						{#each variants as variant}
 							<button
-								class="variant-button"
-								class:active={selectedVariant === variant.value}
+								class={['variant-button', { active: selectedVariant === variant.value }]}
 								aria-pressed={selectedVariant === variant.value}
 								style="border-left: 4px solid {variant.color}"
 								onclick={() => (selectedVariant = variant.value)}

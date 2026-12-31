@@ -267,10 +267,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
 	bind:this={handle}
-	class="pui-resize-handle {className}"
-	class:horizontal={!vertical}
-	class:dragging
-	class:disabled
+	class={[`pui-resize-handle ${className}`, { horizontal: !vertical, dragging, disabled }]}
 	style="--resize-handle-thickness: {thickness};"
 	role="separator"
 	aria-orientation={orientation}

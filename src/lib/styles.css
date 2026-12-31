@@ -108,7 +108,7 @@ h8,
 	margin-left: auto;
 }
 
-:root {
+:where(:root) {
 	--breakpoint-xs: 0;
 	--breakpoint-sm: 576px;
 	--breakpoint-md: 768px;

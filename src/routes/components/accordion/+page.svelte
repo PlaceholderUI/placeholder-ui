@@ -156,7 +156,7 @@
 			{#snippet itemTitle({ title, open })}
 				<span class="tpl-title">
 					{title}
-					<span class="tpl-state" class:open>{open ? 'Open' : 'Closed'}</span>
+					<span class={['tpl-state', { open }]}>{open ? 'Open' : 'Closed'}</span>
 				</span>
 			{/snippet}
 			<AccordionItem value="one" title="First panel">

@@ -260,7 +260,7 @@
 
 {#snippet itemActions(item: SidenavItem)}
 	{#if item.actions && item.actions.length > 0 && !collapsed}
-		<span class="nav-actions" class:always={actionsVisible === 'always'}>
+		<span class={['nav-actions', { always: actionsVisible === 'always' }]}>
 			{#each item.actions as action, index}
 				<ActionIcon
 					svg={action.iconSvg}
@@ -284,11 +284,11 @@
 			 Chrome copies into a referenced name, and the list keeps its name when the title is hidden -->
 		<ul class="nav-list" aria-label={section.title || undefined}>
 			{#each section.items as item, itemIndex}
-				{@const hasChildren = !!item.items && item.items.length > 0}
-				{@const subListId = `${uid}-${listKey}-${sectionIndex}-${itemIndex}-items`}
-				{@const subListShown = hasChildren && isExpanded(item.label) && !collapsed}
+				{const hasChildren = $derived(!!item.items && item.items.length > 0)}
+				{const subListId = $derived(`${uid}-${listKey}-${sectionIndex}-${itemIndex}-items`)}
+				{const subListShown = $derived(hasChildren && isExpanded(item.label) && !collapsed)}
 				<li class="nav-item">
-					<div class="nav-item-row" class:active={item.active}>
+					<div class={['nav-item-row', { active: item.active }]}>
 						{#if item.href && !hasChildren}
 							<Link
 								href={item.href}
@@ -307,9 +307,7 @@
 						{:else}
 							<button
 								type="button"
-								class="nav-link"
-								class:active={item.active}
-								class:has-children={hasChildren}
+								class={['nav-link', { active: item.active, 'has-children': hasChildren }]}
 								title={collapsed ? item.label : undefined}
 								aria-current={item.active ? 'true' : undefined}
 								aria-expanded={hasChildren && !collapsed ? isExpanded(item.label) : undefined}
@@ -337,7 +335,7 @@
 						<ul class="sub-nav-list" id={subListId} transition:slide={{ duration: 200 }}>
 							{#each item.items as subItem}
 								<li class="sub-nav-item">
-									<div class="nav-item-row" class:active={subItem.active}>
+									<div class={['nav-item-row', { active: subItem.active }]}>
 										{#if subItem.href}
 											<Link
 												href={subItem.href}
@@ -353,8 +351,7 @@
 										{:else}
 											<button
 												type="button"
-												class="sub-nav-link"
-												class:active={subItem.active}
+												class={['sub-nav-link', { active: subItem.active }]}
 												aria-current={subItem.active ? 'true' : undefined}
 												onclick={() => handleNavItemClick(subItem)}
 											>
@@ -379,8 +376,7 @@
 {#if !isMobile}
 	<!-- Desktop: Regular Sidenav -->
 	<aside
-		class="sidenav {className}"
-		class:collapsed
+		class={[`sidenav ${className}`, { collapsed }]}
 		style="--sidenav-width: {width}; --sidenav-collapsed-width: {collapsedWidth};"
 	>
 		{#if header}

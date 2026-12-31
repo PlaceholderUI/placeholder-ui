@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { onMount, onDestroy, untrack } from 'svelte';
 	import { useDialogEvents } from '#lib/ui/DialogEvents.svelte.js';
 	import { Editor, type AnyExtension, type FocusPosition } from '@tiptap/core';
@@ -455,8 +456,7 @@
 >
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
-		class="editor-container bubble-editor {className}"
-		class:dragging={isDragging}
+		class={[`editor-container bubble-editor ${className}`, { dragging: isDragging }]}
 		ondragover={handleDragOver}
 		ondragleave={handleDragLeave}
 		ondrop={handleDrop}
@@ -470,12 +470,12 @@
 				aria-label="Formatting"
 				aria-keyshortcuts="Alt+F10"
 				tabindex="-1"
-				use:rovingFocus={{ items: '.toolbar-button', activeSelector: '' }}
+				{@attach fromAction(rovingFocus, () => ({ items: '.toolbar-button', activeSelector: '' }))}
 				onkeydown={handleMenuKeydown}
 				style="visibility: hidden; opacity: 0; position: absolute;"
 			>
 				{#if editorState.editor}
-					{@const editor = editorState.editor}
+					{const editor = $derived(editorState.editor)}
 					{#if enabled.has('headings')}
 						<div class="bubble-menu-group">
 							<HeadingButton {editor} level={1} />

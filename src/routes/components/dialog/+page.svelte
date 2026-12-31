@@ -21,25 +21,25 @@
 	} from '#lib/icon/index.js';
 
 	// Dialog state variables
-	let basicDialog = false;
+	let basicDialog = $state(false);
 	let confirmDialog = false;
-	let formDialog = false;
-	let fullScreenDialog = false;
-	let smallDialog = false;
-	let customWidthDialog = false;
-	let customDialog = false;
-	let noPaperDialog = false;
-	let infoDialog = false;
-	let deleteDialog = false;
-	let scrollDialog = false;
-	let confirmSimple = false;
-	let confirmDanger = false;
-	let confirmAck = false;
-	let confirmCustom = false;
-	let confirmNote = '';
-	let scrollDialogVisible = false;
-	let scrollCountry: string | undefined = undefined;
-	let scrollDate: string | undefined = undefined;
+	let formDialog = $state(false);
+	let fullScreenDialog = $state(false);
+	let smallDialog = $state(false);
+	let customWidthDialog = $state(false);
+	let customDialog = $state(false);
+	let noPaperDialog = $state(false);
+	let infoDialog = $state(false);
+	let deleteDialog = $state(false);
+	let scrollDialog = $state(false);
+	let confirmSimple = $state(false);
+	let confirmDanger = $state(false);
+	let confirmAck = $state(false);
+	let confirmCustom = $state(false);
+	let confirmNote = $state('');
+	let scrollDialogVisible = $state(false);
+	let scrollCountry: string | undefined = $state(undefined);
+	let scrollDate: string | undefined = $state(undefined);
 	const countryOptions = [
 		{ label: 'Australia', value: 'au' },
 		{ label: 'Canada', value: 'ca' },
@@ -51,13 +51,13 @@
 	];
 
 	// Form data
-	let userName = '';
-	let userEmail = '';
-	let userBio = '';
+	let userName = $state('');
+	let userEmail = $state('');
+	let userBio = $state('');
 
 	// Demo data
 	let selectedItem = 'Document.pdf';
-	let actionLog: string[] = [];
+	let actionLog: string[] = $state([]);
 
 	function addToLog(message: string) {
 		actionLog = [`${new Date().toLocaleTimeString()}: ${message}`, ...actionLog.slice(0, 4)];

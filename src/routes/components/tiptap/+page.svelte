@@ -63,8 +63,8 @@
 	];
 
 	let mentionEditor: TipTap;
-	let mentioned: MentionedItem[] = [];
-	let showEditorDialog = false;
+	let mentioned: MentionedItem[] = $state([]);
+	let showEditorDialog = $state(false);
 	let readOnlyContent = `
 		<h2>Welcome to TipTap</h2>
 		<p>This is a <strong>read-only</strong> editor showing formatted content.</p>
@@ -74,17 +74,17 @@
 			<li>Code blocks and quotes</li>
 		</ul>
 	`;
-	let clickableLinkContent = `
+	let clickableLinkContent = $state(`
 		<h2>Link Actions</h2>
 		<p>This editor has <a href="/components/buttons">an internal link</a> and <a href="https://tiptap.dev" target="_blank" rel="noopener noreferrer">an external TipTap link</a>.</p>
 		<p>Click either link to open the link action popup.</p>
-	`;
-	let buttonContent = `
+	`);
+	let buttonContent = $state(`
 		<h2>Call to Action</h2>
 		<p>Ready to get started? <a class="editor-button editor-button-primary" href="/components/buttons">See the buttons</a> or <a class="editor-button editor-button-accent-outline editor-button-sm" href="https://tiptap.dev" target="_blank" rel="noopener noreferrer">read the TipTap docs</a>.</p>
 		<p>Select some text and press the button tool to turn it into a button, or press it with nothing selected to insert a new one.</p>
-	`;
-	let classContent = `
+	`);
+	let classContent = $state(`
 		<h2 class="text-center">Classes are preserved</h2>
 		<p class="lead">This paragraph has a <code>lead</code> class and stays that way after editing.</p>
 		<ul class="list-unstyled">
@@ -92,8 +92,8 @@
 			<li class="text-muted">Muted list item via <code>text-muted</code></li>
 		</ul>
 		<p>Inline marks keep classes too: <strong class="text-danger">a red strong</strong> and <em class="text-success">a green emphasis</em>.</p>
-	`;
-	let tableContent = `
+	`);
+	let tableContent = $state(`
 		<p>Place the cursor inside the table and click the table button for row and column actions.</p>
 		<table>
 			<tbody>
@@ -103,9 +103,9 @@
 				<tr><td>FileTree</td><td>Display</td><td>New</td></tr>
 			</tbody>
 		</table>
-	`;
+	`);
 
-	let codeContent = `
+	let codeContent = $state(`
 		<h2>Rich Code Blocks</h2>
 		<p>Each code block below is a full CodeMirror editor. Click into one and start typing — you get syntax highlighting, autocompletion (Ctrl+Space), bracket matching and smart indentation. Use the picker on the block to switch language.</p>
 		<pre><code class="language-csharp">public class Greeter
@@ -129,17 +129,17 @@ INNER JOIN Documents d ON d.MatterId = m.MatterId
 WHERE m.OpenedDate >= @fromDate
 GROUP BY m.MatterNumber, m.Title
 ORDER BY Documents DESC;</code></pre>
-	`;
+	`);
 
 	let customEditor: TipTap;
-	let customContent = '';
+	let customContent = $state('');
 
 	function handleCustomUpdate(html: string) {
 		customContent = html;
 	}
 
 	let eventContent = '';
-	let lastUpdate = '';
+	let lastUpdate = $state('');
 
 	function handleUpdate(html: string) {
 		lastUpdate = new Date().toLocaleTimeString();

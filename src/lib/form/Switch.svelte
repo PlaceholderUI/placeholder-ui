@@ -101,8 +101,7 @@
 		aria-invalid={showError || undefined}
 		aria-describedby={hasError ? errorId : undefined}
 		onclick={handleClick}
-		class="switch {switchClass}"
-		class:error={showError}
+		class={[`switch ${switchClass}`, { error: showError }]}
 		{disabled}
 	>
 		<span class="thumb"></span>
@@ -112,7 +111,7 @@
 <!-- DOM order follows the visual order, so Tab reaches the switch and the info button in the
      order they appear. Grid areas place the items; the label uses display: contents so its
      text and filler (the whole gap up to the switch) stay clickable. -->
-<div class="switch-container {labelPosition} {containerClass}" class:disabled>
+<div class={[`switch-container ${labelPosition} ${containerClass}`, { disabled }]}>
 	<div class="switch-row">
 		{#if labelPosition === 'right'}
 			{@render control()}

@@ -85,12 +85,14 @@
 			{/if}
 
 			{#if exchange.assistantResponse !== '' || exchange.streaming}
-				<div class="chat-message assistant" class:has-promotions={exchange.promotions.length > 0}>
+				<div
+					class={['chat-message assistant', { 'has-promotions': exchange.promotions.length > 0 }]}
+				>
 					{#if exchange.promotions.length > 0}
 						<div class="chat-promotions">
 							<div class="chat-promotions-label">{labels.promotions}</div>
 							{#each exchange.promotions as promotion, index (index)}
-								{@const href = promotionHref(promotion.Url)}
+								{const href = $derived(promotionHref(promotion.Url))}
 								{#if href !== null}
 									<a class="chat-promotion-item" {href} onclick={(event) => onlink(event, href)}>
 										<div class="chat-promotion-title">
@@ -108,8 +110,10 @@
 					{/if}
 
 					<div
-						class="chat-message-bubble"
-						class:with-feedback={showFeedback && exchange.key === answeredLast?.key}
+						class={[
+							'chat-message-bubble',
+							{ 'with-feedback': showFeedback && exchange.key === answeredLast?.key }
+						]}
 					>
 						{#if exchange.assistantResponse === ''}
 							<span class="chat-typing" role="status" aria-label={labels.typing}>

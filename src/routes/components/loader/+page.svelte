@@ -6,22 +6,22 @@
 	import { iconRefresh, iconDownload, iconCloudUpload, iconPlus } from '#lib/icon/index.js';
 
 	// Loader state variables
-	let showBasicLoader = false;
-	let showFullScreenLoader = false;
-	let showButtonLoader = false;
-	let showCardLoader = false;
-	let showDataLoader = false;
+	let showBasicLoader = $state(false);
+	let showFullScreenLoader = $state(false);
+	let showButtonLoader = $state(false);
+	let showCardLoader = $state(false);
+	let showDataLoader = $state(false);
 
 	// Demo data
-	let loadingStates = {
+	let loadingStates = $state({
 		saving: false,
 		downloading: false,
 		uploading: false,
 		refreshing: false,
 		processing: false
-	};
+	});
 
-	let actionLog: string[] = [];
+	let actionLog: string[] = $state([]);
 
 	function addToLog(message: string) {
 		actionLog = [`${new Date().toLocaleTimeString()}: ${message}`, ...actionLog.slice(0, 4)];
@@ -162,7 +162,7 @@
 					<div class="demo-controls">
 						<Button variant="accent" onclick={toggleCardLoader}>Toggle Card Loader</Button>
 					</div>
-					<div class="loader-card" class:loading={showCardLoader}>
+					<div class={['loader-card', { loading: showCardLoader }]}>
 						{#if showCardLoader}
 							<Loader sizeOverride="32px" />
 						{/if}
@@ -252,7 +252,7 @@
 		<div class="fullscreen-section">
 			<h4>Overlay Loading State</h4>
 			<div class="fullscreen-demo">
-				<div class="demo-area" class:loading={showFullScreenLoader}>
+				<div class={['demo-area', { loading: showFullScreenLoader }]}>
 					{#if showFullScreenLoader}
 						<Loader sizeOverride="48px" backdrop="rgba(0, 40, 80, 0.6)" />
 					{/if}
@@ -290,7 +290,7 @@
 						{showDataLoader ? 'Loading Data...' : 'Reload Table'}
 					</Button>
 				</div>
-				<div class="data-table" class:loading={showDataLoader}>
+				<div class={['data-table', { loading: showDataLoader }]}>
 					{#if showDataLoader}
 						<Loader sizeOverride="32px" />
 					{/if}
@@ -326,7 +326,7 @@
 			<h4>Current Loading States</h4>
 			<div class="states-grid">
 				{#each Object.entries(loadingStates) as [key, isLoading]}
-					<div class="state-item" class:active={isLoading}>
+					<div class={['state-item', { active: isLoading }]}>
 						{#if isLoading}
 							<Loader inline sizeOverride="16px" class="text-brand-tertiary" />
 						{:else}

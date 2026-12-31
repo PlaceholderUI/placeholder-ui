@@ -202,8 +202,7 @@
 />
 <button
 	type="button"
-	class="dropzone"
-	class:dragover={dragOver}
+	class={['dropzone', { dragover: dragOver }]}
 	style:width
 	style:height
 	{disabled}

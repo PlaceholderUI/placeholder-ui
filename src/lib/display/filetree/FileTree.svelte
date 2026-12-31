@@ -132,6 +132,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { tick, untrack } from 'svelte';
 	import FileTreeItem from './FileTreeItem.svelte';
 	import {
@@ -322,7 +323,7 @@
 	}
 
 	// --- Keyboard (WAI-ARIA tree view) --------------------------------------------------
-	// Up/Down/Home/End and the roving tabindex come from use:rovingFocus; the rest is here.
+	// Up/Down/Home/End and the roving tabindex come from the rovingFocus attachment; the rest is here.
 
 	const uid = $props.id();
 	const helpId = `${uid}-move-help`;
@@ -546,16 +547,16 @@
 	aria-label={nodes.length > 0 && !ariaLabelledby ? ariaLabel : undefined}
 	aria-labelledby={nodes.length > 0 ? ariaLabelledby : undefined}
 	onkeydown={handleKeydown}
-	use:rovingFocus={{
+	{@attach fromAction(rovingFocus, () => ({
 		items: '[role="treeitem"]',
-		orientation: 'vertical',
+		orientation: 'vertical' as const,
 		loop: false,
 		activeSelector: '[aria-selected="true"]'
-	}}
-	use:droppable={{
+	}))}
+	{@attach fromAction(droppable, () => ({
 		accepts: isDraggable ? dragType : '__never__',
 		onDrop: (ctx) => handleRootDrop(ctx as DragContext<{ sourceId: string }>)
-	}}
+	}))}
 >
 	{#each nodes as node, i (node.id)}
 		<FileTreeItem

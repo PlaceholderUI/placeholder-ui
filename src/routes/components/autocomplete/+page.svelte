@@ -123,41 +123,41 @@
 	];
 
 	// State variables
-	let basicSearch = '';
-	let countrySearch = '';
-	let citySearch = '';
-	let techSearch = '';
-	let companySearch = '';
-	let requiredSearch = '';
-	let customSearch = '';
-	let disabledSearch = 'Locked value';
-	let errorSearch = '';
-	let groupedSearch = '';
-	let tooltipSearch = '';
+	let basicSearch = $state('');
+	let countrySearch = $state('');
+	let citySearch = $state('');
+	let techSearch = $state('');
+	let companySearch = $state('');
+	let requiredSearch = $state('');
+	let customSearch = $state('');
+	let disabledSearch = $state('Locked value');
+	let errorSearch = $state('');
+	let groupedSearch = $state('');
+	let tooltipSearch = $state('');
 
 	// Form example state
-	let userCountry = '';
-	let userCity = '';
-	let primaryTech = '';
-	let dreamCompany = '';
+	let userCountry = $state('');
+	let userCity = $state('');
+	let primaryTech = $state('');
+	let dreamCompany = $state('');
 
 	// rawValue tracking
-	let selectedRawValue: ComboBoxItem | undefined = undefined;
-	let groupedRawValue: ComboBoxItem | undefined = undefined;
+	let selectedRawValue: ComboBoxItem | undefined = $state(undefined);
+	let groupedRawValue: ComboBoxItem | undefined = $state(undefined);
 
 	// Event handling examples
-	let selectedItem: ComboBoxItem | undefined = undefined;
-	let enterPressedValue = '';
-	let changeLog: string[] = [];
+	let selectedItem: ComboBoxItem | undefined = $state(undefined);
+	let enterPressedValue = $state('');
+	let changeLog: string[] = $state([]);
 
 	// Add-new-value example
-	let tags: ComboBoxItem[] = [
+	let tags: ComboBoxItem[] = $state([
 		{ label: 'Frontend', value: 'frontend' },
 		{ label: 'Backend', value: 'backend' },
 		{ label: 'DevOps', value: 'devops' }
-	];
-	let tagSearch = '';
-	let addedTags: string[] = [];
+	]);
+	let tagSearch = $state('');
+	let addedTags: string[] = $state([]);
 
 	function handleTagAdded(value: string) {
 		if (!tags.some((t) => t.value.toLowerCase() === value.toLowerCase())) {
@@ -229,8 +229,8 @@
 		{ label: 'Sam Okafor', value: 'sam.okafor@example.com', description: 'Paralegal · Brisbane' },
 		{ label: 'Jordan Lee', value: 'jordan.lee@example.com', description: 'Partner · Canberra' }
 	];
-	let personValue = '';
-	let personLog: string[] = [];
+	let personValue = $state('');
+	let personLog: string[] = $state([]);
 
 	/** Offer "add" for a new name even when someone already has it, but never for a known email. */
 	function canAddPerson(text: string, existing: ComboBoxItem | undefined) {
@@ -239,7 +239,7 @@
 </script>
 
 {#snippet personRow(item: ComboBoxItem, row: ComboBoxItemState)}
-	<span class="person-row" class:active={row.active}>
+	<span class={['person-row', { active: row.active }]}>
 		<!-- The tick is visual only: the option's aria-selected already announces the selection -->
 		<span class="person-name">
 			{item.label}{#if row.selected}<span aria-hidden="true">{' ✓'}</span>{/if}

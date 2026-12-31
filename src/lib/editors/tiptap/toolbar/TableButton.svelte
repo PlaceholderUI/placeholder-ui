@@ -245,8 +245,7 @@
 					{#each Array(GRID_SIZE) as _, row}
 						{#each Array(GRID_SIZE) as _, col}
 							<button
-								class="size-cell"
-								class:highlighted={row < hoverRows && col < hoverCols}
+								class={['size-cell', { highlighted: row < hoverRows && col < hoverCols }]}
 								type="button"
 								data-row={row}
 								data-col={col}

@@ -43,21 +43,21 @@
 	];
 
 	// State
-	let basicValues: string[] = ['ts'];
-	let basicRaw: ComboBoxItem[] = [];
-	let groupedValues: string[] = [];
-	let asyncValues: string[] = [];
-	let requiredValues: string[] = [];
-	let unlabelledValues: string[] = [];
+	let basicValues: string[] = $state(['ts']);
+	let basicRaw: ComboBoxItem[] = $state([]);
+	let groupedValues: string[] = $state([]);
+	let asyncValues: string[] = $state([]);
+	let requiredValues: string[] = $state([]);
+	let unlabelledValues: string[] = $state([]);
 
 	// Add-new-value example
-	let tags: ComboBoxItem[] = [
+	let tags: ComboBoxItem[] = $state([
 		{ label: 'Frontend', value: 'frontend' },
 		{ label: 'Backend', value: 'backend' },
 		{ label: 'DevOps', value: 'devops' }
-	];
-	let tagValues: string[] = [];
-	let addedTags: string[] = [];
+	]);
+	let tagValues: string[] = $state([]);
+	let addedTags: string[] = $state([]);
 
 	function handleTagAdded(value: string) {
 		if (!tags.some((t) => t.value.toLowerCase() === value.toLowerCase())) {

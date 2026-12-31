@@ -53,22 +53,22 @@
 	];
 
 	// State variables
-	let basicColor = '';
-	let basicSize = 'md';
-	let requiredChoice = '';
-	let disabledChoice = 'blue';
-	let disabledOptionChoice = 'sm';
-	let errorChoice = '';
-	let booleanChoice: string | undefined = undefined;
+	let basicColor = $state('');
+	let basicSize = $state('md');
+	let requiredChoice = $state('');
+	let disabledChoice = $state('blue');
+	let disabledOptionChoice = $state('sm');
+	let errorChoice = $state('');
+	let booleanChoice: string | undefined = $state(undefined);
 
 	// Form example state
-	let taskPriority = 'medium';
-	let paymentMethod = '';
-	let notificationPreference = 'email';
+	let taskPriority = $state('medium');
+	let paymentMethod = $state('');
+	let notificationPreference = $state('email');
 
 	// Standalone radios without a visible label
 	const plans = ['Starter', 'Team', 'Enterprise'];
-	let selectedPlan = 'Team';
+	let selectedPlan = $state('Team');
 
 	function handleColorChange(value: string | undefined) {
 		console.log('Color changed:', value);

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import type { Editor } from '@tiptap/core';
 	import { onMount } from 'svelte';
 	import {
@@ -140,7 +141,10 @@
 	class="link-action-menu"
 	role={showEditor ? 'group' : 'toolbar'}
 	aria-label={showEditor ? 'Edit link' : 'Link'}
-	use:rovingFocus={{ items: showEditor ? '' : 'button', activeSelector: '' }}
+	{@attach fromAction(rovingFocus, () => ({
+		items: showEditor ? '' : 'button',
+		activeSelector: ''
+	}))}
 >
 	{#if showEditor}
 		<div class="link-edit-row">

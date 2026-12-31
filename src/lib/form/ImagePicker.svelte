@@ -102,6 +102,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { SvelteSet } from 'svelte/reactivity';
 	import FormGroup from './FormGroup.svelte';
 	import Textbox from './Textbox.svelte';
@@ -209,7 +210,7 @@
 	{showError}
 	{errorText}
 >
-	<div class="image-picker {className}" class:disabled class:has-error={showError}>
+	<div class={[`image-picker ${className}`, { disabled, 'has-error': showError }]}>
 		{#if searchable || sortable}
 			<div class="image-picker-toolbar">
 				{#if searchable}
@@ -263,17 +264,16 @@
 					aria-describedby={errorId}
 					aria-disabled={disabled || undefined}
 					style:grid-template-columns="repeat(auto-fill, minmax({tileSize}, 1fr))"
-					use:rovingFocus={{
+					{@attach fromAction(rovingFocus, () => ({
 						items: '[role="radio"]',
-						orientation: 'both',
+						orientation: 'both' as const,
 						activateOnFocus: true
-					}}
+					}))}
 				>
 					{#each visibleImages as image (image)}
 						<button
 							type="button"
-							class="image-tile"
-							class:selected={isSelected(image)}
+							class={['image-tile', { selected: isSelected(image) }]}
 							role="radio"
 							aria-checked={isSelected(image)}
 							title={image.alt ? `${image.fileName}: ${image.alt}` : image.fileName}
@@ -315,13 +315,13 @@
 
 		{#if showDetails}
 			<!-- Always rendered so the first selection is announced too -->
-			<div class="image-picker-details-live" class:filled={!!value} aria-live="polite">
+			<div class={['image-picker-details-live', { filled: !!value }]} aria-live="polite">
 				{#if value}
 					<div class="image-picker-details">
 						<div class="image-picker-details-name">{value.fileName}</div>
 						<dl>
 							<dt>Alt text</dt>
-							<dd class:muted={!value.alt}>{value.alt || 'None'}</dd>
+							<dd class={{ muted: !value.alt }}>{value.alt || 'None'}</dd>
 							{#if value.dimensions}
 								<dt>Size</dt>
 								<dd>{value.dimensionsLabel} px</dd>

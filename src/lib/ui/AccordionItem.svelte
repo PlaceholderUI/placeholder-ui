@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { getContext } from 'svelte';
 	import type { Snippet } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
@@ -107,7 +108,7 @@
 	}
 </script>
 
-<div class="accordion-item variant-{effectiveVariant}" class:open class:small>
+<div class={[`accordion-item variant-${effectiveVariant}`, { open, small }]}>
 	<h3 class="accordion-heading">
 		<button
 			id={headerId}
@@ -130,7 +131,7 @@
 					{title}
 				{/if}
 			</span>
-			<span class="accordion-chevron" class:rotated={open}>
+			<span class={['accordion-chevron', { rotated: open }]}>
 				<Icon svg={iconChevronDown} size={iconSize} />
 			</span>
 		</button>
@@ -152,7 +153,7 @@
 			role="region"
 			aria-labelledby={headerId}
 			hidden={open ? undefined : 'until-found'}
-			use:beforeMatch={openFromFind}
+			{@attach fromAction(beforeMatch, () => openFromFind)}
 		>
 			{@render body()}
 		</div>

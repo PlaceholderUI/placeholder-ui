@@ -84,7 +84,7 @@
 							(lastChange = `${column.title}: ${column.cards.map((c) => c.title).join(', ') || '(empty)'}`)}
 					>
 						{#snippet children(card, _i, dragging)}
-							<div class="card" class:dragging>
+							<div class={['card', { dragging }]}>
 								<span class="grip">
 									<Icon svg={iconGripVertical} size="16px" />
 								</span>

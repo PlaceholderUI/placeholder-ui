@@ -419,7 +419,7 @@
 
 	<Paper title="Collapsible Sidenav">
 		<div class="demo-container interactive">
-			<div class="sidenav-wrapper" class:collapsed>
+			<div class={['sidenav-wrapper', { collapsed }]}>
 				<Sidenav
 					sections={interactiveSections}
 					{collapsed}

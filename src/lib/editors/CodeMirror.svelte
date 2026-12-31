@@ -384,7 +384,7 @@
 
 <div class="codemirror-container {className}" style="height: {height}">
 	{#if copyButton}
-		<div class="codemirror-action codemirror-copy" class:copied class:dark={isDark}>
+		<div class={['codemirror-action codemirror-copy', { copied, dark: isDark }]}>
 			<ActionIcon
 				svg={copied ? iconCheck : iconCopy}
 				size="1rem"

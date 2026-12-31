@@ -626,8 +626,7 @@
 
 	<div class="table-wrapper {notRounded ? '' : 'rounded'}">
 		<table
-			class={tableClasses}
-			class:resized
+			class={[tableClasses, { resized }]}
 			style:min-width={tableMinWidth}
 			aria-busy={loading ? 'true' : undefined}
 		>
@@ -675,8 +674,10 @@
 					{#each columns as column, index}
 						<th
 							bind:this={headerCells[index]}
-							class="table-header {column.sortable ? 'sortable' : ''} {column.align || 'left'}"
-							class:resizable={canResize(column)}
+							class={[
+								`table-header ${column.sortable ? 'sortable' : ''} ${column.align || 'left'}`,
+								{ resizable: canResize(column) }
+							]}
 							style={headerWidth(column)}
 							scope="col"
 							aria-sort={ariaSort(column)}
@@ -754,21 +755,20 @@
 					</tr>
 				{:else}
 					{#each pagedRows as row, index}
-						{@const expanded = isRowExpanded(row)}
-						{@const href = rowHref?.(row, index) || undefined}
-						{@const keyboardRow = !!onrowclick && !href}
-						{@const detailId = `${uid}-detail-${index}`}
+						{const expanded = $derived(isRowExpanded(row))}
+						{const href = $derived(rowHref?.(row, index) || undefined)}
+						{const keyboardRow = $derived(!!onrowclick && !href)}
+						{const detailId = $derived(`${uid}-detail-${index}`)}
 						<tr
-							class={(onrowclick ||
-							selectable ||
-							rowHref ||
-							(expandable && rowCanExpand(row, index))
-								? 'clickable-row'
-								: '') +
-								(selectable && isRowSelected(row) ? ' selected' : '') +
-								(expanded ? ' expanded' : '') +
-								(rowClass?.(row, index) ? ` ${rowClass(row, index)}` : '')}
-							class:row-even={index % 2 === 1}
+							class={[
+								(onrowclick || selectable || rowHref || (expandable && rowCanExpand(row, index))
+									? 'clickable-row'
+									: '') +
+									(selectable && isRowSelected(row) ? ' selected' : '') +
+									(expanded ? ' expanded' : '') +
+									(rowClass?.(row, index) ? ` ${rowClass(row, index)}` : ''),
+								{ 'row-even': index % 2 === 1 }
+							]}
 							tabindex={keyboardRow ? 0 : undefined}
 							onkeydown={keyboardRow ? (e) => handleRowKeydown(row, index, e) : undefined}
 							onclick={(e) => handleRowClick(row, index, e)}
@@ -789,8 +789,7 @@
 									{#if rowCanExpand(row, index)}
 										<button
 											type="button"
-											class="expand-toggle"
-											class:expanded
+											class={['expand-toggle', { expanded }]}
 											aria-expanded={expanded}
 											aria-controls={expanded ? detailId : undefined}
 											aria-label={`${expanded ? 'Collapse' : 'Expand'} ${rowName(row, index)}`}
@@ -816,7 +815,7 @@
 								</td>
 							{/if}
 							{#each columns as column, columnIndex}
-								{@const value = getValue(row, column.key)}
+								{const value = $derived(getValue(row, column.key))}
 								<td class="table-cell {column.align || 'left'}">
 									{#if href && columnIndex === linkColumn}
 										<!-- A real link for keyboard and screen reader users. Its clicks bubble to the
@@ -841,7 +840,7 @@
 							{/if}
 						</tr>
 						{#if expanded && expandedContent}
-							<tr class="detail-row" class:row-even={index % 2 === 1} id={detailId}>
+							<tr class={['detail-row', { 'row-even': index % 2 === 1 }]} id={detailId}>
 								<td class="detail-cell" colspan={totalColumns}>
 									{@render expandedContent(row, index)}
 								</td>
@@ -1186,13 +1185,13 @@
 		font-size: 0.875rem;
 	}
 
-	:global(:root) {
+	:global(:where(:root)) {
 		--stripe-bg: rgba(0, 0, 0, 0.02);
 		--hover-bg: rgba(0, 0, 0, 0.04);
 		--text-muted: #6b7280;
 	}
 
-	:global(.dark) {
+	:global(:where(.dark)) {
 		--stripe-bg: rgba(255, 255, 255, 0.02);
 		--hover-bg: rgba(255, 255, 255, 0.04);
 		--text-muted: #9ca3af;
@@ -1214,7 +1213,7 @@
 		}
 	}
 
-	:global(.paper-body.p-0) .table-wrapper {
+	:global(.paper-body.p-0) > .table-wrapper {
 		border-top-left-radius: 0;
 		border-top-right-radius: 0;
 		border: 0;

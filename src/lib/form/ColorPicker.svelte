@@ -201,6 +201,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { fade } from 'svelte/transition';
 	import FormGroup from '#lib/form/FormGroup.svelte';
 	import ActionIcon from '#lib/ui/ActionIcon.svelte';
@@ -482,11 +483,10 @@
 	>
 		<div class="colorpicker">
 			<div
-				class="trigger {classes}"
-				class:disabled
-				class:show-error={showError}
-				class:open
-				class:no-input={hideInput}
+				class={[
+					`trigger ${classes}`,
+					{ disabled, 'show-error': showError, open, 'no-input': hideInput }
+				]}
 				bind:this={triggerEl}
 			>
 				<button
@@ -576,8 +576,11 @@
 					aria-label={label ? `${label} colour picker` : 'Colour picker'}
 					bind:this={panelEl}
 					transition:fade={{ duration: 150 }}
-					use:floating={{ anchor: () => triggerEl, placement: 'bottom-start', offset: 4 }}
-					use:clickOutside={onClickOutside}
+					{@attach fromAction(
+						floating,
+						() => ({ anchor: () => triggerEl, placement: 'bottom-start', offset: 4 }) as const
+					)}
+					{@attach fromAction(clickOutside, () => onClickOutside)}
 				>
 					<div
 						class="sv-area"
@@ -589,8 +592,8 @@
 						aria-valuemax={100}
 						aria-valuenow={Math.round(hsv.v * 100)}
 						aria-valuetext={`Saturation ${Math.round(hsv.s * 100)}%, brightness ${Math.round(hsv.v * 100)}%`}
-						use:drag={'sv'}
-						use:focusOnOpen
+						{@attach fromAction(drag, () => 'sv' as const)}
+						{@attach fromAction(focusOnOpen)}
 						onkeydown={onSvKeydown}
 					>
 						<div
@@ -621,7 +624,7 @@
 								aria-valuemax={360}
 								aria-valuenow={Math.round(hsv.h)}
 								aria-valuetext={`${Math.round(hsv.h)} ${Math.round(hsv.h) === 1 ? 'degree' : 'degrees'}`}
-								use:drag={'hue'}
+								{@attach fromAction(drag, () => 'hue' as const)}
 								onkeydown={(e) => onSliderKeydown(e, 'hue')}
 							>
 								<div
@@ -640,7 +643,7 @@
 									aria-valuemax={100}
 									aria-valuenow={Math.round(hsv.a * 100)}
 									aria-valuetext={`${Math.round(hsv.a * 100)}%`}
-									use:drag={'alpha'}
+									{@attach fromAction(drag, () => 'alpha' as const)}
 									onkeydown={(e) => onSliderKeydown(e, 'alpha')}
 								>
 									<div
@@ -663,13 +666,15 @@
 					{#if swatches.length}
 						<div class="swatches" role="group" aria-label="Preset colours">
 							{#each swatches as swatch (swatch)}
-								{@const parsed = parseColor(swatch)}
+								{const parsed = $derived(parseColor(swatch))}
 								{#if parsed}
-									{@const swatchHex = toHex(parsed)}
+									{const swatchHex = $derived(toHex(parsed))}
 									<button
 										type="button"
-										class="preset checker"
-										class:selected={swatchHex.toLowerCase() === hex.toLowerCase()}
+										class={[
+											'preset checker',
+											{ selected: swatchHex.toLowerCase() === hex.toLowerCase() }
+										]}
 										aria-pressed={swatchHex.toLowerCase() === hex.toLowerCase()}
 										aria-label={swatch}
 										title={swatch}
@@ -836,7 +841,7 @@
 	}
 
 	/* ---- Panel ----------------------------------------------------------- */
-	/* Position and top-layer promotion come from use:floating */
+	/* Position and top-layer promotion come from the floating attachment */
 	.panel {
 		z-index: 10;
 		width: 16rem;

@@ -28,6 +28,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import Textbox from './Textbox.svelte';
 	import { tick } from 'svelte';
 	import { fade } from 'svelte/transition';
@@ -519,8 +520,11 @@
 					aria-label="Choose date"
 					bind:this={calendarElement}
 					transition:fade={{ duration: 200 }}
-					use:floating={{ anchor: () => textboxElement, placement: 'bottom-start', offset: 4 }}
-					use:clickOutside={onClickOutside}
+					{@attach fromAction(
+						floating,
+						() => ({ anchor: () => textboxElement, placement: 'bottom-start', offset: 4 }) as const
+					)}
+					{@attach fromAction(clickOutside, () => onClickOutside)}
 				>
 					<div class="month-buttons">
 						<ActionIcon
@@ -556,10 +560,14 @@
 							{#each getYearRange() as year}
 								<button
 									type="button"
-									class="year-button"
-									class:selected={focusedMonth.year() === year}
-									class:current-year={todayDate.year() === year}
-									class:disabled={!isYearInRange(year)}
+									class={[
+										'year-button',
+										{
+											selected: focusedMonth.year() === year,
+											'current-year': todayDate.year() === year,
+											disabled: !isYearInRange(year)
+										}
+									]}
 									disabled={!isYearInRange(year)}
 									aria-pressed={focusedMonth.year() === year}
 									onclick={() => selectYear(year)}
@@ -622,7 +630,7 @@
 		line-height: 0;
 	}
 
-	/* Position and top-layer promotion come from use:floating */
+	/* Position and top-layer promotion come from the floating attachment */
 	.calendar {
 		width: 18rem;
 		text-align: center;

@@ -51,30 +51,30 @@
 	];
 
 	// State variables
-	let basicColor = '';
-	let basicSize = 'md';
-	let requiredChoice = '';
-	let disabledChoice = 'blue';
-	let errorChoice = '';
-	let booleanChoice: string | undefined = undefined;
+	let basicColor = $state('');
+	let basicSize = $state('md');
+	let requiredChoice = $state('');
+	let disabledChoice = $state('blue');
+	let errorChoice = $state('');
+	let booleanChoice: string | undefined = $state(undefined);
 
 	// Variant state
-	let variantAccent: string | undefined = undefined;
-	let variantDanger: string | undefined = undefined;
-	let variantTertiary: string | undefined = undefined;
-	let variantSecondary: string | undefined = undefined;
-	let variantChecked: string | undefined = 'medium';
-	let variantDeselected: string[] = [];
-	let variantNoLabel: string | undefined = undefined;
+	let variantAccent: string | undefined = $state(undefined);
+	let variantDanger: string | undefined = $state(undefined);
+	let variantTertiary: string | undefined = $state(undefined);
+	let variantSecondary: string | undefined = $state(undefined);
+	let variantChecked: string | undefined = $state('medium');
+	let variantDeselected: string[] = $state([]);
+	let variantNoLabel: string | undefined = $state(undefined);
 
 	// Multiple selection state
-	let multipleColors: string[] = ['red'];
-	let multipleSizes: string[] = [];
+	let multipleColors: string[] = $state(['red']);
+	let multipleSizes: string[] = $state([]);
 
 	// Form example state
-	let taskPriority = 'medium';
-	let paymentMethod = '';
-	let notificationPreference = 'email';
+	let taskPriority = $state('medium');
+	let paymentMethod = $state('');
+	let notificationPreference = $state('email');
 </script>
 
 <div class="page-header">

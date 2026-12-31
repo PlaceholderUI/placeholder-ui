@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { clickOutside } from '#lib/util/ClickOutside.js';
 	import { floating } from '#lib/util/Floating.js';
 	import type {
@@ -418,8 +419,10 @@
 <!-- The capture listener only redirects a click on the label to focusing the trigger -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div
-	class="select-container {containerClass}"
-	class:mb-[1px]={computedAllowSearch && open && !isEmpty}
+	class={[
+		`select-container ${containerClass}`,
+		{ 'mb-[1px]': computedAllowSearch && open && !isEmpty }
+	]}
 	bind:this={containerElement}
 	onfocusout={onFocusOut}
 	onclickcapture={onLabelClick}
@@ -495,9 +498,13 @@
 		<!-- Rendered in the top layer so a scrolling Dialog body cannot clip it -->
 		<div
 			class="select-panel"
-			use:floating={{ anchor: () => containerElement, placement: 'bottom-start', matchWidth: true }}
+			{@attach fromAction(
+				floating,
+				() =>
+					({ anchor: () => containerElement, placement: 'bottom-start', matchWidth: true }) as const
+			)}
 		>
-			<div class="select-panel-inner" use:clickOutside={closePopover}>
+			<div class="select-panel-inner" {@attach fromAction(clickOutside, () => closePopover)}>
 				{#if computedAllowSearch}
 					<Textbox
 						bind:value={filterString}
@@ -612,7 +619,7 @@
 		padding: 0.25rem;
 	}
 
-	/* Position, width and top-layer promotion come from use:floating */
+	/* Position, width and top-layer promotion come from the floating attachment */
 	.select-panel {
 		z-index: 70;
 	}

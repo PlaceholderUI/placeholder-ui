@@ -110,8 +110,7 @@
 
 <span
 	style="--svg-stroke: {stroke}; --svg-fill: {fill}; {sizeStyle}"
-	class:flip
-	class="pui-icon {classes}"
+	class={[`pui-icon ${classes}`, { flip }]}
 	role={name ? 'img' : undefined}
 	aria-label={name || undefined}
 	aria-hidden={name ? undefined : 'true'}

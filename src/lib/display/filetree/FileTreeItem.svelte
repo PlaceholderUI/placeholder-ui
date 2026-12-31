@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import Icon from '#lib/icon/Icon.svelte';
 	import Checkbox from '#lib/form/Checkbox.svelte';
 	import { iconChevronRight, iconFolder, iconFile } from '#lib/icon/index.js';
@@ -189,10 +190,14 @@
 <div class="ft-node-wrap" style="--depth: {depth}">
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
-		class="ft-row-wrap"
-		class:selected={selectedId === node.id}
-		class:actions-beside={nodeActionsPlacement === 'beside'}
-		class:cut={cutId === node.id}
+		class={[
+			'ft-row-wrap',
+			{
+				selected: selectedId === node.id,
+				'actions-beside': nodeActionsPlacement === 'beside',
+				cut: cutId === node.id
+			}
+		]}
 		onmouseenter={() => (hovered = true)}
 		onmouseleave={() => (hovered = false)}
 		onfocusin={(e) => (focusWithin = isKeyboardFocus(e.target))}
@@ -211,7 +216,14 @@
 			 aria-selected is always explicit: without it, Chrome reports the focused row as selected. -->
 		<button
 			type="button"
-			class="ft-row"
+			class={[
+				'ft-row',
+				{
+					'drop-before': dropZone === 'before',
+					'drop-after': dropZone === 'after',
+					'drop-inside': dropZone === 'inside'
+				}
+			]}
 			role="treeitem"
 			data-ft-id={node.id}
 			aria-level={depth + 1}
@@ -225,9 +237,6 @@
 					: checkState === 'checked'
 				: undefined}
 			aria-describedby={describedby || undefined}
-			class:drop-before={dropZone === 'before'}
-			class:drop-after={dropZone === 'after'}
-			class:drop-inside={dropZone === 'inside'}
 			onclick={() => {
 				onSelect?.(node);
 				// Expand on row click, but never collapse — collapse with the chevron or Left Arrow.
@@ -235,7 +244,7 @@
 			}}
 			ondblclick={() => onDoubleClick?.(node)}
 			oncontextmenu={(e) => onContextMenu?.(node, e)}
-			use:draggable={{
+			{@attach fromAction(draggable, () => ({
 				payload: { sourceId: node.id } satisfies TreePayload,
 				type: dragType,
 				source: node.id,
@@ -246,8 +255,8 @@
 					clearHoverExpand();
 					onDragState?.(false);
 				}
-			}}
-			use:droppable={{
+			}))}
+			{@attach fromAction(droppable<TreePayload>, () => ({
 				accepts: dragType,
 				disabled: !isDraggable,
 				canDrop: (ctx: DragContext<TreePayload>) => ctx.payload.sourceId !== node.id,
@@ -270,7 +279,7 @@
 					if (!zone) return;
 					onMove?.(ctx.payload.sourceId, node.id, zone);
 				}
-			}}
+			}))}
 		>
 			<span class="ft-indent">
 				{#each Array(depth) as _, i (i)}
@@ -281,10 +290,8 @@
 			<!-- svelte-ignore a11y_click_events_have_key_events -->
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<span
-				class="ft-chevron"
+				class={['ft-chevron', { invisible: !canToggle, open: expanded }]}
 				aria-hidden="true"
-				class:invisible={!canToggle}
-				class:open={expanded}
 				onclick={(e) => {
 					if (!canToggle) return;
 					e.stopPropagation();
@@ -314,7 +321,7 @@
 
 		{#if selectable}
 			<!-- A sibling of the row button, since a checkbox can't be nested inside one -->
-			<span class="ft-check" class:dragging bind:this={checkEl}>
+			<span class={['ft-check', { dragging }]} bind:this={checkEl}>
 				<Checkbox
 					controlled
 					checked={checkState === 'checked'}

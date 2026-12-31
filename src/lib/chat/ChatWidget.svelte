@@ -154,15 +154,13 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <!-- The backdrop click mirrors Escape, which the document listener above handles for the keyboard. -->
 <div
-	class="chat-root {classes}"
-	class:fullscreen={chat.fullscreen}
+	class={[`chat-root ${classes}`, { fullscreen: chat.fullscreen }]}
 	onclick={onbackdrop}
 	{@attach lift}
 >
 	<section
 		id="{uid}-window"
-		class="chat-window"
-		class:open={chat.open}
+		class={['chat-window', { open: chat.open }]}
 		aria-label={title}
 		inert={!chat.open}
 	>

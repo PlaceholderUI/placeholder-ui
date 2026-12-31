@@ -1,5 +1,6 @@
 <!-- drop down component that displays a button, when clicked on the children expand -->
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import Button from './Button.svelte';
 	import type { ButtonVariant } from './ButtonVariant.js';
 	import type { Hyperlink } from '#lib/models/Hyperlink.js';
@@ -83,7 +84,7 @@
 <div
 	class="dropdown {classes} {alignToButton}"
 	bind:this={triggerElement}
-	use:clickOutside={closeFromOutside}
+	{@attach fromAction(clickOutside, () => closeFromOutside)}
 >
 	<Button
 		class="ps-2"
@@ -104,12 +105,16 @@
 		<div
 			id={contentId}
 			class="dropdown-content"
-			use:dismissable={{ onDismiss: () => (show = false), outside: false }}
-			use:returnFocusOnClose
-			use:floating={{
-				anchor: () => triggerElement,
-				placement: alignToButton === 'right' ? 'bottom-end' : 'bottom-start'
-			}}
+			{@attach fromAction(dismissable, () => ({ onDismiss: () => (show = false), outside: false }))}
+			{@attach fromAction(returnFocusOnClose)}
+			{@attach fromAction(
+				floating,
+				() =>
+					({
+						anchor: () => triggerElement,
+						placement: alignToButton === 'right' ? 'bottom-end' : 'bottom-start'
+					}) as const
+			)}
 			onclick={(e) => e.stopPropagation()}
 		>
 			{#if links.length > 0 && Array.isArray(links[0])}
@@ -130,7 +135,7 @@
 		position: relative;
 	}
 
-	/* Position and top-layer promotion come from use:floating */
+	/* Position and top-layer promotion come from the floating attachment */
 	.dropdown-content {
 		background-color: var(--paper-body-bg);
 		min-width: 10rem;

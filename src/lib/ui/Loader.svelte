@@ -96,8 +96,7 @@
 </script>
 
 <span
-	class="loader flex {classes}"
-	class:full-screen={!inline}
+	class={[`loader flex ${classes}`, { 'full-screen': !inline }]}
 	role="status"
 	out:fadeAway
 	style:--loader-delay="{Math.max(delay, 0)}ms"

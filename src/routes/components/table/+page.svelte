@@ -225,7 +225,7 @@
 {/snippet}
 
 {#snippet aclDetail(entry: AclEntry)}
-	{@const cache = memberCache[entry.id]}
+	{const cache = $derived(memberCache[entry.id])}
 	<div class="member-panel">
 		{#if !cache || cache.loading}
 			<div class="member-loading">

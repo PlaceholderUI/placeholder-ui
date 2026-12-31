@@ -2,16 +2,16 @@
 	import Paper from '#lib/display/Paper.svelte';
 	import Checkbox from '#lib/form/Checkbox.svelte';
 
-	let basicChecked = false;
-	let requiredChecked = false;
-	let preChecked = true;
-	let errorChecked = false;
-	let disabledUnchecked = false;
-	let disabledChecked = true;
+	let basicChecked = $state(false);
+	let requiredChecked = $state(false);
+	let preChecked = $state(true);
+	let errorChecked = $state(false);
+	let disabledUnchecked = $state(false);
+	let disabledChecked = $state(true);
 
-	let agreementChecked = false;
-	let newsletterChecked = false;
-	let notificationsChecked = true;
+	let agreementChecked = $state(false);
+	let newsletterChecked = $state(false);
+	let notificationsChecked = $state(true);
 
 	function handleBasicChange(checked: boolean) {
 		console.log('Basic checkbox changed:', checked);

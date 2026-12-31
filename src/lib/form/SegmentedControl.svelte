@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import type { ComboBoxItem } from '#lib/models/ComboBoxItem.js';
 	import FormGroup from '#lib/form/FormGroup.svelte';
 	import { rovingFocus } from '#lib/util/RovingFocus.js';
@@ -133,11 +134,11 @@
 		role="radiogroup"
 		aria-label={ariaLabel || undefined}
 		aria-labelledby={!ariaLabel && label ? `${uid}-label` : undefined}
-		use:rovingFocus={{ items: '[role="radio"]', activateOnFocus: true }}
+		{@attach fromAction(rovingFocus, () => ({ items: '[role="radio"]', activateOnFocus: true }))}
 	>
 		<div class="segmented-control-background" style={backgroundStyle}></div>
 		{#each options as option, index}
-			{@const isSelected = option.value === value}
+			{const isSelected = $derived(option.value === value)}
 
 			<button
 				type="button"

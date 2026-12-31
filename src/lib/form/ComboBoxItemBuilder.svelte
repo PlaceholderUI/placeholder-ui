@@ -333,9 +333,7 @@
 
 	<div
 		bind:this={contentEl}
-		class="builder-content"
-		class:no-selected={hideSelected}
-		class:reorderable={!disableReorder}
+		class={['builder-content', { 'no-selected': hideSelected, reorderable: !disableReorder }]}
 	>
 		<!-- Header row: visual only, each input carries its column and row in its own name -->
 		<div class="header-row" aria-hidden="true">
@@ -361,8 +359,8 @@
 			itemLabel={(row, index) => itemName(row.item, index)}
 		>
 			{#snippet children(row, index)}
-				{@const labelError = duplicates[errorKey(row.id, 'label')]}
-				{@const valueError = duplicates[errorKey(row.id, 'value')]}
+				{const labelError = $derived(duplicates[errorKey(row.id, 'label')])}
+				{const valueError = $derived(duplicates[errorKey(row.id, 'value')])}
 				<div class="item-row">
 					{#if !disableReorder}
 						<span

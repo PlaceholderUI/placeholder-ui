@@ -51,6 +51,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import Icon from '#lib/icon/Icon.svelte';
 	import { iconCheck, iconX } from '#lib/icon/index.js';
 	import { beforeMatch } from '#lib/util/BeforeMatch.js';
@@ -221,7 +222,7 @@
 {/snippet}
 
 {#snippet stepPanel(step: StepperStep, index: number)}
-	{@const isActive = index === activeIndex}
+	{const isActive = $derived(index === activeIndex)}
 	{#if panel && (isActive || renderHidden)}
 		<div
 			bind:this={panelRefs[index]}
@@ -230,7 +231,7 @@
 			aria-labelledby="{uid}-label-{index}"
 			tabindex="-1"
 			hidden={isActive ? undefined : isSelectable(index) ? 'until-found' : true}
-			use:beforeMatch={() => select(index)}
+			{@attach fromAction(beforeMatch, () => () => select(index))}
 		>
 			{@render panel(panelContext(step, index))}
 		</div>
@@ -240,13 +241,9 @@
 <div bind:this={rootRef} class="pui-stepper {orientation} size-{size} variant-{variant} {classes}">
 	<ol class="stepper-steps" aria-label={ariaLabel}>
 		{#each steps as step, index (step.value)}
-			{@const status = statusOf(index)}
-			{@const isActive = index === activeIndex}
-			<li
-				class="stepper-step status-{status}"
-				class:current={isActive}
-				class:disabled={step.disabled}
-			>
+			{const status = $derived(statusOf(index))}
+			{const isActive = $derived(index === activeIndex)}
+			<li class={[`stepper-step status-${status}`, { current: isActive, disabled: step.disabled }]}>
 				{#if isSelectable(index)}
 					<button
 						type="button"
@@ -265,8 +262,7 @@
 
 				{#if index < steps.length - 1}
 					<span
-						class="stepper-connector"
-						class:filled={completed || index < activeIndex}
+						class={['stepper-connector', { filled: completed || index < activeIndex }]}
 						aria-hidden="true"
 					></span>
 				{/if}

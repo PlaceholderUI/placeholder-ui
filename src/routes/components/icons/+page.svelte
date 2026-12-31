@@ -151,8 +151,7 @@
 				class="search-input"
 			/>
 			<button
-				class="new-filter-btn"
-				class:active={showNewOnly}
+				class={['new-filter-btn', { active: showNewOnly }]}
 				onclick={() => (showNewOnly = !showNewOnly)}
 			>
 				New ({newIconCount})
@@ -163,8 +162,7 @@
 		<div class="icons-grid">
 			{#each filteredIcons as icon (icon.key)}
 				<button
-					class="icon-card"
-					class:copied={copiedIcon === icon.key}
+					class={['icon-card', { copied: copiedIcon === icon.key }]}
 					onclick={() => copyIconName(icon.key)}
 					title="Click to copy import name"
 				>

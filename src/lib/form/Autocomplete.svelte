@@ -93,6 +93,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import ComboBoxMulti from '#lib/form/ComboBoxMulti.svelte';
 	import { clickOutside } from '#lib/util/ClickOutside.js';
 	import { floating } from '#lib/util/Floating.js';
@@ -372,9 +373,13 @@
 		<!-- Rendered in the top layer so a scrolling Dialog body cannot clip it -->
 		<div
 			class="autocomplete-panel"
-			use:floating={{ anchor: () => containerElement, placement: 'bottom-start', matchWidth: true }}
+			{@attach fromAction(
+				floating,
+				() =>
+					({ anchor: () => containerElement, placement: 'bottom-start', matchWidth: true }) as const
+			)}
 		>
-			<div class="autocomplete-panel-inner" use:clickOutside={closePopover}>
+			<div class="autocomplete-panel-inner" {@attach fromAction(clickOutside, () => closePopover)}>
 				<ComboBoxMulti
 					bind:this={comboBoxEl}
 					bind:activeDescendant
@@ -401,7 +406,7 @@
 		position: relative;
 	}
 
-	/* Position, width and top-layer promotion come from use:floating */
+	/* Position, width and top-layer promotion come from the floating attachment */
 	.autocomplete-panel {
 		z-index: 70;
 	}

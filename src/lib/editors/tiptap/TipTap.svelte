@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { onMount, onDestroy, untrack } from 'svelte';
 	import { rovingFocus } from '#lib/util/RovingFocus.js';
 	import { useDialogEvents } from '#lib/ui/DialogEvents.svelte.js';
@@ -453,8 +454,7 @@
 >
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
-		class="editor-container {className}"
-		class:dragging={isDragging}
+		class={[`editor-container ${className}`, { dragging: isDragging }]}
 		ondragover={handleDragOver}
 		ondragleave={handleDragLeave}
 		ondrop={handleDrop}
@@ -464,10 +464,10 @@
 				class="toolbar"
 				role="toolbar"
 				aria-label={toolbarLabel}
-				use:rovingFocus={{ items: '.toolbar-button', activeSelector: '' }}
+				{@attach fromAction(rovingFocus, () => ({ items: '.toolbar-button', activeSelector: '' }))}
 			>
 				{#if editorState.editor}
-					{@const editor = editorState.editor}
+					{const editor = $derived(editorState.editor)}
 					{#if enabled.has('history')}
 						<div class="toolbar-group">
 							<UndoButton {editor} />

@@ -44,56 +44,56 @@ viewportState.height  // number`}</pre>
 			<p class="description">Pre-defined boolean helpers for common breakpoint checks.</p>
 
 			<div class="breakpoint-grid">
-				<div class="breakpoint-item" class:active={viewportState.isSmall}>
+				<div class={['breakpoint-item', { active: viewportState.isSmall }]}>
 					<span class="bp-name">isSmall</span>
 					<span class="bp-range">&lt; {breakpoints.sm}px</span>
 					<Badge variant={viewportState.isSmall ? 'accent' : 'secondary'}>
 						{viewportState.isSmall}
 					</Badge>
 				</div>
-				<div class="breakpoint-item" class:active={viewportState.isMobile}>
+				<div class={['breakpoint-item', { active: viewportState.isMobile }]}>
 					<span class="bp-name">isMobile</span>
 					<span class="bp-range">&lt; {breakpoints.md}px</span>
 					<Badge variant={viewportState.isMobile ? 'accent' : 'secondary'}>
 						{viewportState.isMobile}
 					</Badge>
 				</div>
-				<div class="breakpoint-item" class:active={viewportState.isTablet}>
+				<div class={['breakpoint-item', { active: viewportState.isTablet }]}>
 					<span class="bp-name">isTablet</span>
 					<span class="bp-range">{breakpoints.md}px - {breakpoints.lg - 1}px</span>
 					<Badge variant={viewportState.isTablet ? 'accent' : 'secondary'}>
 						{viewportState.isTablet}
 					</Badge>
 				</div>
-				<div class="breakpoint-item" class:active={viewportState.isMedium}>
+				<div class={['breakpoint-item', { active: viewportState.isMedium }]}>
 					<span class="bp-name">isMedium</span>
 					<span class="bp-range">&gt;= {breakpoints.md}px</span>
 					<Badge variant={viewportState.isMedium ? 'accent' : 'secondary'}>
 						{viewportState.isMedium}
 					</Badge>
 				</div>
-				<div class="breakpoint-item" class:active={viewportState.isLarge}>
+				<div class={['breakpoint-item', { active: viewportState.isLarge }]}>
 					<span class="bp-name">isLarge</span>
 					<span class="bp-range">&gt;= {breakpoints.lg}px</span>
 					<Badge variant={viewportState.isLarge ? 'accent' : 'secondary'}>
 						{viewportState.isLarge}
 					</Badge>
 				</div>
-				<div class="breakpoint-item" class:active={viewportState.isDesktop}>
+				<div class={['breakpoint-item', { active: viewportState.isDesktop }]}>
 					<span class="bp-name">isDesktop</span>
 					<span class="bp-range">&gt;= {breakpoints.lg}px</span>
 					<Badge variant={viewportState.isDesktop ? 'accent' : 'secondary'}>
 						{viewportState.isDesktop}
 					</Badge>
 				</div>
-				<div class="breakpoint-item" class:active={viewportState.isExtraLarge}>
+				<div class={['breakpoint-item', { active: viewportState.isExtraLarge }]}>
 					<span class="bp-name">isExtraLarge</span>
 					<span class="bp-range">&gt;= {breakpoints.xl}px</span>
 					<Badge variant={viewportState.isExtraLarge ? 'accent' : 'secondary'}>
 						{viewportState.isExtraLarge}
 					</Badge>
 				</div>
-				<div class="breakpoint-item" class:active={viewportState.isUltrawide}>
+				<div class={['breakpoint-item', { active: viewportState.isUltrawide }]}>
 					<span class="bp-name">isUltrawide</span>
 					<span class="bp-range">&gt;= {breakpoints.ultrawide}px</span>
 					<Badge variant={viewportState.isUltrawide ? 'accent' : 'secondary'}>

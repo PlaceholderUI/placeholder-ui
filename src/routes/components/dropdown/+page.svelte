@@ -68,7 +68,7 @@
 		{ href: '#', text: 'Delete', svg: iconTrash }
 	];
 
-	let lastCustomAction = '';
+	let lastCustomAction = $state('');
 
 	// Custom onclick handlers override the default href navigation via preventDefault()
 	const customClickActions: Hyperlink[] = [
@@ -98,20 +98,20 @@
 	];
 
 	// State for controlling dropdowns
-	let basicDropdownOpen = false;
-	let variantPrimaryOpen = false;
-	let variantAccentOpen = false;
-	let variantTertiaryOpen = false;
-	let variantSecondaryOpen = false;
-	let variantOutlineOpen = false;
-	let customClickOpen = false;
-	let fileDropdownOpen = false;
-	let userDropdownOpen = false;
-	let groupedDropdownOpen = false;
-	let navigationDropdownOpen = false;
-	let contextDropdownOpen = false;
-	let leftAlignedOpen = false;
-	let rightAlignedOpen = false;
+	let basicDropdownOpen = $state(false);
+	let variantPrimaryOpen = $state(false);
+	let variantAccentOpen = $state(false);
+	let variantTertiaryOpen = $state(false);
+	let variantSecondaryOpen = $state(false);
+	let variantOutlineOpen = $state(false);
+	let customClickOpen = $state(false);
+	let fileDropdownOpen = $state(false);
+	let userDropdownOpen = $state(false);
+	let groupedDropdownOpen = $state(false);
+	let navigationDropdownOpen = $state(false);
+	let contextDropdownOpen = $state(false);
+	let leftAlignedOpen = $state(false);
+	let rightAlignedOpen = $state(false);
 
 	function handleDropdownInteraction(dropdownName: string) {
 		console.log(`${dropdownName} dropdown toggled`);

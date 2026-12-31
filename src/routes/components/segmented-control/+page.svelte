@@ -58,10 +58,10 @@
 	];
 
 	// Inline filter example
-	let inlineFilter = 'all';
-	let searchText = '';
-	let inlineCategory = '';
-	let largeSizeValue = 'list';
+	let inlineFilter = $state('all');
+	let searchText = $state('');
+	let inlineCategory = $state('');
+	let largeSizeValue = $state('list');
 
 	const inlineFilterOptions: ComboBoxItem[] = [
 		{ label: 'All', value: 'all' },
@@ -76,20 +76,20 @@
 	];
 
 	// State variables
-	let viewMode = 'list';
-	let sortBy = 'name';
-	let timeRange = 'week';
-	let taskPriority = 'medium';
-	let projectStatus = 'active';
-	let textAlignment = 'left';
-	let booleanValue = 'yes';
-	let itemSize = 'm';
+	let viewMode = $state('list');
+	let sortBy = $state('name');
+	let timeRange = $state('week');
+	let taskPriority = $state('medium');
+	let projectStatus = $state('active');
+	let textAlignment = $state('left');
+	let booleanValue = $state('yes');
+	let itemSize = $state('m');
 
 	// Dashboard example state
-	let dashboardView = 'overview';
-	let chartType = 'bar';
-	let dataRange = 'month';
-	let reportType = 'summary';
+	let dashboardView = $state('overview');
+	let chartType = $state('bar');
+	let dataRange = $state('month');
+	let reportType = $state('summary');
 
 	const dashboardViewOptions: ComboBoxItem[] = [
 		{ label: 'Overview', value: 'overview' },
@@ -118,9 +118,9 @@
 	];
 
 	// Editor example state
-	let textStyle = 'normal';
-	let fontSize = 'medium';
-	let textColor = 'black';
+	let textStyle = $state('normal');
+	let fontSize = $state('medium');
+	let textColor = $state('black');
 
 	const textStyleOptions: ComboBoxItem[] = [
 		{ label: 'Normal', value: 'normal' },
@@ -150,8 +150,8 @@
 	}
 
 	// OnChange example state and handlers
-	let changeValue = 'option1';
-	let changeLog: string[] = [];
+	let changeValue = $state('option1');
+	let changeLog: string[] = $state([]);
 
 	const changeExampleOptions: ComboBoxItem[] = [
 		{ label: 'Option 1', value: 'option1' },
@@ -172,8 +172,8 @@
 	}
 
 	// Disabled options and unlabelled (ariaLabel) example
-	let plan = 'team';
-	let zoom = 'fit';
+	let plan = $state('team');
+	let zoom = $state('fit');
 
 	const planOptions: ComboBoxItem[] = [
 		{ label: 'Free', value: 'free' },
@@ -189,8 +189,8 @@
 
 	// Programmatic recalculation example
 	let recalcControl: SegmentedControl;
-	let recalcValue = 'medium';
-	let useLongLabels = false;
+	let recalcValue = $state('medium');
+	let useLongLabels = $state(false);
 
 	const shortLabelOptions: ComboBoxItem[] = [
 		{ label: 'S', value: 'small' },
@@ -204,7 +204,7 @@
 		{ label: 'Large', value: 'large' }
 	];
 
-	$: recalcOptions = useLongLabels ? longLabelOptions : shortLabelOptions;
+	let recalcOptions = $derived(useLongLabels ? longLabelOptions : shortLabelOptions);
 </script>
 
 <div class="page-header">
@@ -419,7 +419,7 @@
 					<div class="change-log">
 						<div class="log-header">
 							<strong>Change Log:</strong>
-							<button class="clear-button" on:click={clearLog} disabled={changeLog.length === 0}>
+							<button class="clear-button" onclick={clearLog} disabled={changeLog.length === 0}>
 								Clear Log
 							</button>
 						</div>
@@ -442,7 +442,7 @@
 				<h4>Implementation Example:</h4>
 				<!-- <pre><code>{`<script>
   let selectedValue = 'option1';
-  
+
 //   function handleChange(event) {
 //     const newValue = event.detail;
 //     console.log('Value changed to:', newValue);
@@ -450,7 +450,7 @@
 //   }
 </script>
 
-<SegmentedControl 
+<SegmentedControl
   options={options}
   bind:value={selectedValue}
   on:change={handleChange}
@@ -499,10 +499,10 @@
 			</div>
 
 			<div class="recalc-buttons">
-				<button class="demo-button" on:click={() => (useLongLabels = !useLongLabels)}>
+				<button class="demo-button" onclick={() => (useLongLabels = !useLongLabels)}>
 					Toggle label length
 				</button>
-				<button class="demo-button" on:click={() => recalcControl.recalculateBackground()}>
+				<button class="demo-button" onclick={() => recalcControl.recalculateBackground()}>
 					Recalculate background
 				</button>
 			</div>
